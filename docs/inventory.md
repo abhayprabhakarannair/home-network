@@ -277,7 +277,7 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 1. Packages' first-boot defaults change baked files (after upgrades they restored odhcpd's sections and `dhcp_default_duid`). Diff `/etc/config` against `files/` after each new image's first boot.
 2. `sysupgrade` without `-n` restores the old `/etc/config`, so the image's config never applies; with `-n` the vnstat database and host keys go unless handled.
 3. Images contain secrets (Wi-Fi key, MQTT password, rpcd hash, root hash, host keys): never public.
-4. eap225 has 16 MiB flash, ~6 MB free. Image Builder images carry no LuCI (check), so `rpcd`, `uhttpd` and `uhttpd-mod-ubus` must be listed explicitly.
+4. eap225 has 16 MiB flash, ~6 MB free. Image Builder images carry no LuCI, so `rpcd`, `uhttpd` and `uhttpd-mod-ubus` must be listed explicitly.
 5. er605's dropbear has no sftp server: OpenSSH's `scp` needs `-O`. Dropbear drops a session whose command exceeds 9000 bytes, and kills its background jobs on logout, `nohup` included (detach another way). BusyBox there has no `base64` or `stat`.
 6. Stock TP-Link SSH (dropbear 2018) needs `-o HostKeyAlgorithms=ssh-rsa`; only relevant when reinstalling from stock.
 7. The devices carry homelab's keep lists (`/lib/upgrade/keep.d/homelab-router`, `homelab-ap`, `warden`) and owut's first-boot script (`/etc/owut.d/homelab-init.sh`), and so does any `sysupgrade -b` backup. Leave them out of the images; a backup restored with `-r` brings them back.
