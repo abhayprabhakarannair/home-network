@@ -8,43 +8,53 @@ Where each feature ends up:
 - **Runtime**: state created while the device runs, lost on every `sysupgrade -n`.
 - **Code**: something a program does (warden or a script).
 
-The verbatim templates are in [reference/homelab-sources.md](reference/homelab-sources.md).
+Verbatim homelab files (templates, tasks, handlers, `verify.yml`, `CLAUDE.md`'s gotchas) are in [reference/homelab-sources.md](reference/homelab-sources.md): the values here are a summary, that file is the record.
 
 ## 1. Base system and ports (image)
 
 | Feature | Today | Note |
 |---|---|---|
-| OpenWrt 25.12.6 | owut builds on the ASU server | Image Builder, same release |
-| Hostname, IST timezone, NTP client, 128 KB log | `system` | |
-| BSNL on WAN (`wan1`), RailWire on WAN/LAN1 (`lan2`), Jio on WAN/LAN2 (`lan3`) | `network`: DHCP on each, metrics 10/20/30, `peerdns 0` | |
-| Port MACs copied from the stock firmware | `macaddr` on `wan1`, `lan2`, `lan3` (`…:ba`, `…:bb`, `…:bc`) and LAN (`…:b9`) | Keep: an ISP that learned a MAC may refuse another |
+| OpenWrt 25.12.6 | owut builds on the ASU server | Image Builder, same release. Profiles: er605 `ramips/mt7621` `tplink_er605-v2` (256 MiB RAM, 128 MiB NAND); eap225 `ath79/generic` `tplink_eap225-v4` (128 MiB RAM, 16 MiB NOR). Never a v3 image on the v4: it can brick it |
+| Hostname, IST timezone (`IST-5:30`, `Asia/Kolkata`), 128 KB log, `ttylogin 0`, `urandom_seed 0`; NTP client on `0–3.openwrt.pool.ntp.org`, no NTP server | `system` | er605's `system` has `compat_version '1.2'` (25.12's config version): a baked file without it fails the next sysupgrade image check |
+| BSNL on WAN (`wan1`), RailWire on WAN/LAN1 (`lan2`), Jio on WAN/LAN2 (`lan3`) | `network`: interfaces `wan_bsnl`, `wan_railwire`, `wan_jio`, DHCP on each, metrics 10/20/30, `peerdns 0` | The interface names are a contract: mwan3, adblock triggers, `wanpref-sync` (`/var/run/mwan3track/wan_<isp>`), warden's `WARDEN_WANS` and the dhcp `ignore` sections all use them |
+| Port MACs copied from the stock firmware | `macaddr` `98:03:8e:71:9d:ba`, `…:bb`, `…:bc` on `wan1`, `lan2`, `lan3`; `…:b9` on the `lan4` and `lan5` devices (not on `br-lan`) | Keep: an ISP that learned a MAC may refuse another |
 | LAN bridge on LAN1/LAN2 (`lan4`, `lan5`), `192.168.0.1/24` | `br-lan` | |
 | Packet steering across both cores | `network` `globals` | |
-| IPv4 only | firewall `disable_ipv6`, odhcpd disabled | Leave odhcpd out of the image |
+| IPv4 only | firewall `disable_ipv6`, odhcpd disabled; no `wan6`, `ula_prefix` or `ip6assign` in `network` | Leave odhcpd out of the image. Keep devil's only uplink on er605's cable: joining an ISP router's Wi-Fi gives it an IPv6 route that bypasses failover and ISP switching |
+| Capacity | er605 ~240 MB usable RAM (warden ~20 MB), ~150 MB free flash; eap225 5.8 MB overlay | sizes the Tailscale decision and eap225's image |
+
+### Packages
+
+| Device | Add | Remove |
+|---|---|---|
+| er605 | `python3` (full: `python3-light` lacks `decimal` and `encodings.idna`) and `python3-paho-mqtt` until warden is rewritten; `mwan3`, `vnstat2` (not `vnstat`), `conntrack`, `sqm-scripts`, `adblock`, `https-dns-proxy` | `odhcpd*` |
+| eap225 | `rpcd`, `uhttpd`, `uhttpd-mod-ubus` (warden reads `http://192.168.0.2/ubus`; list them explicitly if LuCI is dropped). No Python: it needs ~12 MB against ~6 MB free | `dnsmasq`, `odhcpd*` |
 
 ## 2. Firewall (image)
 
 | Feature | Today |
 |---|---|
-| Input and forward rejected by default | `defaults` |
+| Input and forward rejected by default; the `wan` zone's forward is DROP, its input REJECT; `lan` accepts everything | `defaults`, zones |
 | LAN to all three WANs, NAT, MSS clamping, SYN-flood protection | `wan` zone holds all three |
-| DHCP renewals and ping allowed from the WANs | two rules |
+| DHCP renewals and ping allowed from the WANs (both `family ipv4`); no port forwards | two rules. The stock IPv6, IPsec and ISAKMP rules are left out: don't ship the default `firewall` file |
+| mwan3 marks with fwmark mask `0x3F00`; adblock and mwan3 add their own nft tables | `mwan3` globals `mmx_mask` |
 
 ## 3. DHCP and local DNS (image, with secrets)
 
 | Feature | Today |
 |---|---|
-| Pool `.100`–`.249`, 12 h leases, authoritative | `dhcp` |
-| Reservations: `dhcp_hosts`, devil's wake entry (`wol.devil`), `wanpref-probe` (`02:00:00:00:00:fe` → `.254`, no device; verify tested switching with it) | MACs and IPs exist only in homelab's SOPS file: export them |
-| `.lan` names, cache 1000, EDNS 1232, LAN-only, leases in RAM | `dhcp` |
-| Rebind protection, exception for `mephisto.iamabhay.fyi` (its records point at tailnet addresses) | needed only for names whose public records point at private or tailnet addresses |
-| `use-application-dns.net` answered NXDOMAIN so Firefox keeps the router's DNS | `dhcp` |
+| Pool `.100`–`.249`, 12 h leases, authoritative, `dhcpv4 server` | `dhcp` |
+| No DHCP on the ISP ports | a `config dhcp 'wan_<isp>'` with `ignore 1` per WAN |
+| Reservations: `dhcp_hosts`, devil's wake entry (`wol.devil`), `wanpref-probe` (`02:00:00:00:00:fe` → `.254`, no device; verify tested switching with it). Each `name` becomes its `.lan` hostname; names must include `jio-stb` (used by `wan_preferences`) and `eap225` (`.2`) | MACs and IPs exist only in homelab's SOPS file: export them |
+| `.lan` names, cache 1000, EDNS 1232, LAN-only, leases in RAM; `domainneeded`, `boguspriv`, `filterwin2k 0`, `localise_queries`, `rebind_localhost`, `expandhosts`, `nonegcache 0`, `readethers`, `nonwildcard` | `dhcp` |
+| Rebind protection, exception for `mephisto.iamabhay.fyi` and its subdomains (their records point at tailnet addresses) | needed only for names whose public records point at private or tailnet addresses |
+| `use-application-dns.net` answered NXDOMAIN so Firefox keeps the router's DNS; iCloud Private Relay's `mask.icloud.com` deliberately not | `dhcp` |
 
 ## 4. DNS over HTTPS (image)
 
 | Feature | Today |
 |---|---|
-| `https-dns-proxy`: Cloudflare on 127.0.0.1:5053, Google on :5054, fixed bootstrap IPs | `https-dns-proxy` |
+| `https-dns-proxy`: `https://cloudflare-dns.com/dns-query` on 127.0.0.1:5053 (bootstrap `1.1.1.1,1.0.0.1`), `https://dns.google/dns-query` on :5054 (bootstrap `8.8.8.8,8.8.4.4`), `force_ip_family ipv4`; enabled and running | `https-dns-proxy` |
 | dnsmasq forwards only to them; no plain fallback (it would leak lookups) | `noresolv`, `server` |
 | Proxy runs as `nobody`, doesn't edit dnsmasq's config, doesn't force LAN DNS, heartbeat off | `https-dns-proxy` `main` |
 
@@ -52,27 +62,33 @@ The verbatim templates are in [reference/homelab-sources.md](reference/homelab-s
 
 | Feature | Today |
 |---|---|
-| Hagezi Multi Pro (~245k domains) in dnsmasq | `adblock` |
-| Daily refresh at 04:30 | root's crontab: bake it |
+| Hagezi Multi Pro (~245k domains) in dnsmasq: feed `hagezi`, `adb_hag_feed 'wildcard/pro-onlydomains.txt'`, `adb_dns dnsmasq`, `adb_fetchcmd uclient-fetch` (no curl on er605); enabled, not kept running (its instance exits once the list is loaded) | `adblock` |
+| Daily refresh: `30 4 * * * /etc/init.d/adblock reload` (`reload` downloads; `restart` only rebuilds from the copies in RAM; the init script refuses while a run is in progress) | `/etc/crontabs/root`, 0600: bake it; `cron` enabled and running |
 | Lists re-fetched when a WAN comes up | `adb_trigger` per WAN |
-| LAN DNS bridged to 1.1.1.1 while dnsmasq restarts | `adb_nftbridge` |
-| Exempt devices by MAC get plain, unfiltered DNS (none; the Jio box is the candidate) | `adb_nftmacallow` |
+| LAN DNS bridged to 1.1.1.1 while dnsmasq restarts | `adb_nftbridge 1`, `adb_bridgednsv4 1.1.1.1` |
+| Exempt devices by MAC get plain, unfiltered DNS (none; the Jio box is the candidate) | `adb_nftallow 1`, `adb_allowdnsv4 1.1.1.1`, `adb_nftmacallow` per MAC, only when something is exempt |
 | Allowlist (empty) | `/etc/adblock/adblock.allowlist` |
 
-After a flash the blocklist is empty until the first download.
+After a flash there is no blocklist until a WAN comes up and `adb_trigger` starts the first download.
+
+If a ZEE channel fails on the Jio box it needs `pubads.g.doubleclick.net`: allowlist it for every device or exempt the box (decision 23). Hagezi Multi Normal (~195k) is the step back if Pro breaks sites.
 
 ## 6. Multi-WAN (image)
 
 | Feature | Today |
 |---|---|
 | Ordered failover BSNL → RailWire → Jio, no load balancing | `mwan3` policy `failover` |
-| Each WAN pings 1.1.1.1, 8.8.8.8, 9.9.9.9 every second; down after 3 failed rounds, up after 5 | `mwan3` interfaces |
+| Each WAN pings 1.1.1.1, 8.8.8.8, 9.9.9.9 every second; down after 3 failed rounds, up after 5 | `mwan3` interfaces: `family ipv4`, `reliability 1`, `count 1`, `timeout 1`, `interval 1`, `down 3`, `up 5`; mwan3 enabled and running |
 | Per-round latency recorded for warden, without changing up/down | `check_quality`, both limits at the 1 s timeout |
 | Connections flushed only when BSNL goes down (a flapping backup would reset the house) | `flush_conntrack` on the first WAN only |
 | No route when every WAN is down | `last_resort unreachable` |
-| `jio-stb` prefers Jio, then the others in order | policy `prefer_jio`, rule on its address |
+| `jio-stb` prefers Jio, then the others in order | members `wan_<isp>_m<1..3>` (metric = position, weight 1); policies `failover` (bsnl, railwire, jio) and `prefer_jio` (jio, bsnl, railwire); rules `device_jio_stb` (`src_ip` its reserved IP) then `default` (`dest_ip 0.0.0.0/0`, `failover`) |
 
 Measured: 4.3 s outage when BSNL's upstream died with the link up, ~2 s for a pulled cable.
+
+The interface order is load-bearing: mwan3 numbers its routing tables by it (bsnl 1, railwire 2, jio 3), and `wanpref-sync` hard-codes that mapping.
+
+Diagnostics: `mwan3 use wan_<isp> uclient-fetch -q -O - https://ipinfo.io/org` shows the ISP behind each WAN; `ping -I lan2` to RailWire's ONT (`192.168.51.1`), `100.85.128.1` and 1.1.1.1 side by side repeats the loss test.
 
 ## 7. Per-device ISP switching (scripts in the image, state in RAM)
 
@@ -86,6 +102,13 @@ Measured: 4.3 s outage when BSNL's upstream died with the link up, ~2 s for a pu
 | A device whose route changes loses its tracked connections, so it moves at once | `conntrack -D` |
 | A reboot returns every device to automatic (decision 18) | state in `/tmp/wanpref` |
 | `ubus call wanpref degraded '{"isps":[…]}'` suspends overrides to those ISPs | `/tmp/wanpref-degraded` |
+| `set` refuses anything but `192.168.0.1`–`.254` without leading zeros; `auto` allowed for any LAN address | `wanpref` |
+| Errors come back as `{"error": …}` with exit 0: `invalid JSON`, `isps must be a list`, `unknown isp`, `unknown method`, `not a LAN address`, `not a reserved address`; success returns `{"ip","isp"}` or `{"isps":[…]}` | `wanpref` |
+| `/tmp/wanpref` 0755 and its files 0644 so warden can read them; the plugin sets `umask 022` because rpcd runs plugins with 077 | `wanpref`, `wanpref-sync` |
+| Only devices whose applied override changed lose connections (`conntrack -D -s` and `-d`; exit 1 means nothing to drop) | `/tmp/wanpref-applied` |
+| The hook exists because mwan3 deletes `ip rule`s in 1000–3999 when it stops | `/etc/mwan3.user` |
+
+Files in the image: `/usr/libexec/wanpref-sync` (0755), `/usr/libexec/rpcd/wanpref` (0755; the directory must exist), `/etc/mwan3.user` (0755), `/usr/share/acl.d/warden.json` (0644; methods `set` and `degraded` for user `warden`). rpcd discovers plugins only at start and ubusd reads ACLs only on SIGHUP: after changing them by hand, `/etc/init.d/rpcd restart && kill -HUP $(pidof ubusd)`, then `/usr/libexec/wanpref-sync`.
 
 ## 8. Degraded-ISP detection (code)
 
@@ -95,18 +118,18 @@ Measured: 4.3 s outage when BSNL's upstream died with the link up, ~2 s for a pu
 | Degraded at ≥ 5 % loss or ≥ 300 ms; recovered at ≤ 2 % and ≤ 200 ms | warden |
 | Degraded set passed to `wanpref degraded` | warden |
 
-The only feature that is code rather than config. Without it a device switched to RailWire stays on it through 6–10 % loss (decision 26).
+Code, like warden (§10) and the `wanpref` scripts (§7). Without it a device switched to RailWire stays on it through 6–10 % loss (decision 26).
 
 ## 9. Usage and shaping (image; counters at runtime)
 
 | Feature | Today |
 |---|---|
-| vnstat per WAN port, database on flash in `/etc/vnstat` | `vnstat`, `vnstat.conf` `DatabaseDir` |
-| Months start on the 21st (Jio's billing day) | `MonthRotate 21` |
+| vnstat per WAN port (`wan1`, `lan2`, `lan3`), database on flash in `/etc/vnstat` | `/etc/config/vnstat`; `vnstat.conf` `DatabaseDir "/etc/vnstat"`. vnstatd doesn't create the directory: `/etc/vnstat` (0755) must exist in the image |
+| Months start on the 21st (Jio's billing day) | `MonthRotate 21` in `vnstat.conf` (the package's default is 1) |
 | Jio's 1000 GB cap | warden setting |
-| cake shaping available, no WAN shaped | `sqm-scripts` installed, `sqm` empty |
+| cake shaping available, no WAN shaped | `sqm-scripts` installed, `sqm` empty, enabled but not running (no procd instance). To shape: `piece_of_cake.qos`, `cake`, `linklayer ethernet`, `overhead 44`, `tcMPU 84`, rates ~90 % of measured (decision 21) |
 
-`sysupgrade -n` wipes `/etc/vnstat`: copy it off before a flash and back after.
+`sysupgrade -n` wipes `/etc/vnstat`: copy it off before a flash and back after. vnstat records an interface's month only once it carries traffic, so usage is expected only for online WANs.
 
 ## 10. warden on er605 (code)
 
@@ -168,9 +191,36 @@ From warden at 51eeaaf (Python, ~1,500 lines plus tests) and console at 9e9fc36.
 | Events | `joined`, `left` |
 | Privacy | no MAC addresses published |
 
-### Security
+### Security and service
 
-User `warden` (UID 200, no shell), procd `no_new_privs`, respawn; ICMP only through `ping_group_range`; root actions only through `wanpref` behind the ubus ACL; secrets in `/etc/warden/{password,wifi-password}`, mode 0640, group `warden`.
+- User `warden` (UID 200): `/etc/passwd` `warden:x:200:200:warden:/var/empty:/bin/false`, `/etc/group` `warden:x:200:`, `/etc/shadow` `warden:*:0:0:99999:7:::`.
+- `/etc/sysctl.d/90-warden.conf`: `net.ipv4.ping_group_range=200 200`, so it pings without root.
+- procd (`/etc/init.d/warden`): `START=99`, user and group `warden`, `no_new_privs 1`, `respawn 3600 5 0`, `stderr 1` (to logread). Today it runs `/usr/bin/python3 -m warden` with `PYTHONPATH=/opt/warden` and `PYTHONDONTWRITEBYTECODE=1`, code in `/opt/warden/warden`.
+- Root actions only through `wanpref` behind the ubus ACL.
+- `/etc/warden` 0750 root:warden; `env`, `password`, `wifi-password` 0640.
+- The wake target must answer ping from `192.168.0.1` (on Linux devil, allow ICMP echo).
+
+### `/etc/warden/env`
+
+```sh
+WARDEN_MQTT_HOST=<server>            # today mephisto.tail6aa22b.ts.net
+WARDEN_MQTT_PORT=8443
+WARDEN_MQTT_USER=er605
+WARDEN_MQTT_PASSWORD_FILE=/etc/warden/password
+WARDEN_TOPIC=home/er605
+WARDEN_MODULES=system,wake,wan,clients
+WARDEN_GRACE_S=10
+WARDEN_DISKS=/overlay
+WARDEN_WAKE_TARGETS=devil=<mac>@<ip>
+WARDEN_WAKE_BROADCAST=192.168.0.255
+WARDEN_WANS=bsnl=wan_bsnl/wan1,railwire=wan_railwire/lan2,jio=wan_jio/lan3
+WARDEN_WAN_CAPS=jio=1000
+WARDEN_WAN_PREFERENCES=<jio-stb ip>=jio
+WARDEN_LAN=192.168.0.0/24
+WARDEN_WIFI_API=http://192.168.0.2/ubus
+WARDEN_WIFI_USER=warden
+WARDEN_WIFI_PASSWORD_FILE=/etc/warden/wifi-password
+```
 
 ### Console
 
@@ -187,11 +237,11 @@ User `warden` (UID 200, no shell), procd `no_new_privs`, respawn; ICMP only thro
 
 | Feature | Today |
 |---|---|
-| One SSID on both bands, WPA2-PSK, country IN | `wireless` (SSID and key in SOPS) |
-| 5 GHz channel 36, VHT80; 2.4 GHz auto, HT20 | `wireless` |
-| Bridged to the LAN, `.2` by reservation | `network` |
+| One SSID on both bands, WPA2-PSK, country IN | `wireless` (SSID and key in SOPS): interfaces `home_5g`, `home_2g`, `encryption psk2`, `network lan`, `mode ap` |
+| 5 GHz channel 36, VHT80; 2.4 GHz auto, HT20 | `radio0` = `pci0000:00/0000:00:00.0` (`5g`), `radio1` = `platform/ahb/18100000.wmac` (`2g`): a baked file must use these board paths |
+| Bridged to the LAN, `.2` by reservation | `network`: `br-lan` on `eth0`, `lan` `proto dhcp` with no static address, so it depends on er605's `eap225` reservation |
 | No DHCP server, no router adverts | leave dnsmasq and odhcpd out of the image |
-| Read-only `warden` login for `hostapd.*` `get_clients` | `rpcd` login (hash in SOPS) and ACL; needs `rpcd` and `uhttpd-mod-ubus` |
+| Read-only `warden` login for `hostapd.*` `get_clients` | `/etc/config/rpcd`: socket `/var/run/ubus/ubus.sock`, `timeout 30`, root login `$p$root` (read and write `*`), `warden` login (hash in SOPS) with read group `warden`; ACL `/usr/share/rpcd/acl.d/warden.json` (a different path from er605's ubusd ACL); needs `rpcd`, `uhttpd`, `uhttpd-mod-ubus` |
 
 The PoE injector is passive 24 V: never cable a PC to its PoE port.
 
@@ -201,20 +251,40 @@ The PoE injector is passive 24 V: never cable a PC to its PoE port.
 |---|---|
 | Rollback if the router doesn't reconnect within 120 s | none automatic: keep the last good image and a `sysupgrade -b` backup; failsafe (reset at boot); serial on er605 |
 | `site.yml --check --diff` | diff `files/` against the live `/etc/config` |
-| `verify.yml` | a `check.sh` over SSH, covering: a WAN online and traffic on the first online one; usage per WAN; unreserved addresses refused, stale overrides deleted, overrides to a degraded ISP suspended; cake on shaped WANs; DNS only through a running DoH proxy; an ad domain refused and a normal one resolved from the LAN; exempt devices in the bypass set; pending firmware updates |
+| Applying a change | `reload_config` alone is not enough. Router config: `reload_config && /etc/init.d/system reload && /etc/init.d/mwan3 restart && /etc/init.d/sqm restart`, run detached (it restarts the network under the SSH session). `vnstat.conf`: `/etc/init.d/vnstat restart`. wanpref files: §7. adblock: wait until `/etc/init.d/adblock running` fails, then `restart`. eap225: `reload_config && /etc/init.d/rpcd reload` |
+| `verify.yml` | a `check.sh` over SSH; see the list below |
+| `sysupgrade -b` backups to `~/openwrt-backups/<host>-<time>.tar.gz`, checked with `gzip -t` | keep: they hold `/etc/shadow`, the Wi-Fi key and warden's passwords, so private |
+| Never `apk upgrade` (each package stored twice on the overlay), never `sysupgrade -F` | still true |
 | owut upgrades with a backup first | new Image Builder release |
 | SSH with the homelab key, root password | bake `authorized_keys`, the root hash and dropbear's host keys |
+
+### What `verify.yml` checked on er605, eap225 and warden
+
+The full playbook is in [reference/homelab-sources.md](reference/homelab-sources.md).
+
+- **Router basics:** `nslookup one.one.one.one 127.0.0.1` and `ping -c1 -W2 1.1.1.1` from the router; odhcpd not running.
+- **WANs:** at least one online; traffic on the first online one; down WANs reported, not failed; cake on both directions of every shaped WAN that is up.
+- **DNS:** `uci get dhcp.@dnsmasq[0].server` is exactly `127.0.0.1#5053` and `#5054`, and both proxies are listening.
+- **Ad blocking:** status `enabled` with more than 50,000 domains in `/var/run/adblock/adblock.runtime.json`; from a LAN client `googlesyndication.com` is NXDOMAIN and `one.one.one.one` resolves; each exempt MAC is in `nft list set inet adblock mac_allow`.
+- **DHCP and preferences:** every reservation MAC in `uci show dhcp`; each preference has its `device_*` rule and a `prefer_*` policy with that ISP's `_m1` first.
+- **ISP switching, as the `warden` user:** a non-LAN address refused; unreserved `.253` refused for an ISP and accepted for `auto`; the probe's override file readable; `degraded` with an unknown ISP refused; the override dropped while degraded and restored after; `wanpref-sync` deletes an unreserved override and keeps a reserved one. BusyBox has no `su`: verify dropped privileges with Python's `os.setuid`, which a Python-free image needs another way to do.
+- **eap225:** exactly 2 radios, both up, both on the home SSID; no `dnsmasq` or `odhcpd` process; clock within 60 s.
+- **warden over MQTT:** `home/er605/status` online and `meta.kind` `warden`; `state.wan.links` named `[bsnl, railwire, jio]` in order; `used_bytes` on each online link and no `usage_error`; `rx_bps` on the active link; `state.system.disks` mounts `[/overlay]`; no retained topics from removed devices.
+- **Updates:** `owut check` reported pending updates. With Image Builder images that compares against ASU builds, not yours: restate it as "a newer release or package revisions available", or drop it.
 
 ## 13. Image pitfalls
 
 1. Packages' first-boot defaults change baked files (after upgrades they restored odhcpd's sections and `dhcp_default_duid`). Diff `/etc/config` against `files/` after each new image's first boot.
 2. `sysupgrade` without `-n` restores the old `/etc/config`, so the image's config never applies; with `-n` the vnstat database and host keys go unless handled.
 3. Images contain secrets (Wi-Fi key, MQTT password, rpcd hash, root hash, host keys): never public.
-4. eap225 has 16 MiB flash, ~6 MB free: drop LuCI if the image doesn't fit.
+4. eap225 has 16 MiB flash, ~6 MB free: drop LuCI if the image doesn't fit, keeping `rpcd`, `uhttpd` and `uhttpd-mod-ubus`.
+5. er605's dropbear has no sftp server: OpenSSH's `scp` needs `-O`. Dropbear drops a session whose command exceeds 9000 bytes, and kills its background jobs on logout, `nohup` included (detach another way). BusyBox there has no `base64` or `stat`.
+6. Stock TP-Link SSH (dropbear 2018) needs `-o HostKeyAlgorithms=ssh-rsa`; only relevant when reinstalling from stock.
+7. The devices carry homelab's keep lists (`/lib/upgrade/keep.d/homelab-router`, `homelab-ap`, `warden`) and owut's first-boot script (`/etc/owut.d/homelab-init.sh`), and so does any `sysupgrade -b` backup. Leave them out of the images; a backup restored with `-r` brings them back.
 
-## 14. Secrets to export from homelab's SOPS file before deleting it
+## 14. Secrets to export before deleting homelab
 
-Into 1Password, by hand: Wi-Fi SSID and password, `dhcp_hosts.*` and `wol.*` MACs and IPs, `mqtt.er605`, `ap_api.password` and `ap_api.hash`, root passwords, the other MQTT users. The rest of the file (Cloudflare token, Tailscale OAuth client, Postgres) too, so nothing is lost with the repo.
+From the devices: dropbear's host keys (`/etc/dropbear/dropbear_*_host_key`, also inside a `sysupgrade -b` backup) from both, before the first `-n` flash. From homelab's SOPS file into 1Password, by hand: Wi-Fi SSID and password, `dhcp_hosts.*` and `wol.*` MACs and IPs, `mqtt.er605`, `ap_api.password` and `ap_api.hash`, root passwords, the other MQTT users. The rest of the file (Cloudflare token, Tailscale OAuth client, Postgres) too, so nothing is lost with the repo.
 
 ## 15. What the server must provide
 
@@ -233,3 +303,12 @@ Where it runs is open. Whatever runs it, agents and the console need:
 | ACL: a device writes only its own `meta`, `status`, `state`, `event` and reads only its own `cmd`; a UI user reads `home/#` and writes `home/+/cmd` | one compromised agent cannot command the others |
 | WebSocket at `/mqtt` on the same origin as the console's static files over HTTPS (or a generated `config.url`), and the console's credentials in a generated `config.js` | the console runs in a browser |
 | No retained topics left behind by removed devices | homelab's verify checked this |
+
+## 16. Repository guardrails homelab had
+
+To recreate here before secrets or images arrive:
+
+- `.claude/settings.json` denying force pushes, pushes to `main`, `--no-verify`, changing `core.hooksPath`, merging PRs, `gh repo edit` and branch-protection API calls.
+- CI jobs `check` (lint and tests) and `secrets` (gitleaks over the branch's history); a Claude review on every PR (`code-review.yml`).
+- A gitleaks pre-commit hook and a pre-push hook refusing `main`.
+- GitHub secret scanning and push protection; `main` protected (PR only, checks green, conversations resolved, squash merge).
