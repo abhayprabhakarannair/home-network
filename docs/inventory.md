@@ -37,7 +37,7 @@ The verbatim templates are in [reference/homelab-sources.md](reference/homelab-s
 | Pool `.100`–`.249`, 12 h leases, authoritative | `dhcp` |
 | Reservations: `dhcp_hosts`, devil's wake entry (`wol.devil`), `wanpref-probe` (`02:00:00:00:00:fe` → `.254`, no device; verify tested switching with it) | MACs and IPs exist only in homelab's SOPS file: export them |
 | `.lan` names, cache 1000, EDNS 1232, LAN-only, leases in RAM | `dhcp` |
-| Rebind protection, exception for `mephisto.iamabhay.fyi` (its records point at tailnet addresses) | drop only if mephisto's apps go |
+| Rebind protection, exception for `mephisto.iamabhay.fyi` (its records point at tailnet addresses) | needed only for names whose public records point at private or tailnet addresses |
 | `use-application-dns.net` answered NXDOMAIN so Firefox keeps the router's DNS | `dhcp` |
 
 ## 4. DNS over HTTPS (image)
@@ -116,7 +116,7 @@ From warden at 51eeaaf (Python, ~1,500 lines plus tests) and console at 9e9fc36.
 
 | Behaviour | Detail |
 |---|---|
-| Connection | MQTT over TLS (system CA store) to Funnel `mephisto.tail6aa22b.ts.net:8443`, user and client id `er605`/`warden-er605`, keepalive 30 s, reconnect every 2–30 s, QoS 1, up to 100 queued messages |
+| Connection | MQTT over TLS (system CA store) to the server (today Funnel on mephisto, `:8443`), user and client id `er605`/`warden-er605`, keepalive 30 s, reconnect every 2–30 s, QoS 1, up to 100 queued messages |
 | Topics | `home/er605/meta`, `state`, `status` retained; `event` not; subscribes to `cmd` |
 | `status` | `online` on connect, `offline` on clean stop and as the last will |
 | `meta` | `kind: warden`, `version`, `modules`, `commands` (plus `refresh`), `wakes` from `wake` |
@@ -172,7 +172,7 @@ From warden at 51eeaaf (Python, ~1,500 lines plus tests) and console at 9e9fc36.
 
 User `warden` (UID 200, no shell), procd `no_new_privs`, respawn; ICMP only through `ping_group_range`; root actions only through `wanpref` behind the ubus ACL; secrets in `/etc/warden/{password,wifi-password}`, mode 0640, group `warden`.
 
-### Console (the UI on mephisto)
+### Console
 
 - One card per device, built from `meta.kind` and `meta.commands`; no device-specific code; everything rendered with `textContent`.
 - Power badge (Online, Asleep, Off, Waking, Agent down, Offline), preferring the waker's ping over the agent's own status; age of the state, amber after 90 s.
@@ -181,7 +181,7 @@ User `warden` (UID 200, no shell), procd `no_new_privs`, respawn; ICMP only thro
 - Links in failover order with the active one, live rates, loss and latency, a "degraded" badge, usage with a bar against the cap.
 - Devices online with link (wired, or band and signal bars) and the ISP in use; for reserved devices an Auto/ISP choice sent as `isp <ip> <isp|auto>`, a degraded ISP marked, and where traffic actually goes when an override is not in use.
 - Recent events; a top bar with the link in use and devices online; light and dark themes.
-- Served by Caddy at `console.mephisto.iamabhay.fyi` (tailnet only), connecting over WebSocket at `/mqtt` with the `console` MQTT user, which reads `home/#` and writes `home/+/cmd` only.
+- A static site that connects over WebSocket at `/mqtt` as the `console` user, which reads `home/#` and writes `home/+/cmd` only. Today served from mephisto; it goes with the server.
 
 ## 11. eap225 (image, with secrets)
 
@@ -214,4 +214,18 @@ The PoE injector is passive 24 V: never cable a PC to its PoE port.
 
 ## 14. Secrets to export from homelab's SOPS file before deleting it
 
-Into 1Password, by hand: Wi-Fi SSID and password, `dhcp_hosts.*` and `wol.*` MACs and IPs, `mqtt.er605`, `ap_api.password` and `ap_api.hash`, root passwords. The mephisto ones (Cloudflare token, Tailscale OAuth client, Postgres, other MQTT users) too, while mephisto stays.
+Into 1Password, by hand: Wi-Fi SSID and password, `dhcp_hosts.*` and `wol.*` MACs and IPs, `mqtt.er605`, `ap_api.password` and `ap_api.hash`, root passwords, the other MQTT users. The rest of the file (Cloudflare token, Tailscale OAuth client, Postgres) too, so nothing is lost with the repo.
+
+## 15. What the server must provide
+
+Where it runs is open. Whatever runs it, agents and the console need:
+
+| Need | Why |
+|---|---|
+| MQTT (or the same semantics): retained messages, last will, QoS 1 | `meta`, `state` and `status` are retained; `offline` is the last will |
+| TLS, a certificate clients verify against the system CA store | agents use no CA file |
+| Reachable by agents dialling out from behind CGNAT | no agent accepts connections |
+| A login per client; the client id is the topic id (`^[a-z0-9_-]{1,31}$`) | |
+| ACL: a device writes only its own `meta`, `status`, `state`, `event` and reads only its own `cmd`; a UI user reads `home/#` and writes `home/+/cmd` | one compromised agent cannot command the others |
+| WebSocket for the console, and HTTPS for its static files | the console runs in a browser |
+| No retained topics left behind by removed devices | homelab's verify checked this |
