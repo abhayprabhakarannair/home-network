@@ -1,6 +1,6 @@
 # home-network
 
-The home router (TP-Link ER605 v2, OpenWrt) and access point (TP-Link EAP225 v4, OpenWrt), moving from homelab's Ansible to image-built OpenWrt. Private: it holds the network layout and, later, encrypted secrets.
+The home router (TP-Link ER605 v2, OpenWrt) and access point (TP-Link EAP225 v4, OpenWrt), moving from homelab's Ansible to image-built OpenWrt. Public, like homelab: secrets are only ever committed SOPS-encrypted, and built images (which contain them) are never committed or published.
 
 | Doc | What |
 |---|---|
