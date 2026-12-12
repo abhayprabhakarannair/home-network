@@ -19,13 +19,14 @@ Direction agreed on 2026-12-12, replacing homelab's Ansible for the router and a
 2. warden in Go now, or start with LuCI (`luci-app-mwan3`, `luci-app-vnstat2`) over Tailscale plus a shell script for degraded-ISP detection, and write Go only for what is missed.
 3. How to keep the vnstat database across `sysupgrade -n`.
 4. What replaces `verify.yml` (`check.sh` over SSH).
-5. Whether mephisto stays for Miniflux and Postgres (affects the rebind exception and its secrets).
+5. Where the console and the bus live if mephisto goes: today the broker (with its ACL), Funnel and the console are all on mephisto.
+6. Whether mephisto stays for Miniflux and Postgres (affects the rebind exception and its secrets).
 
 ## Steps
 
 1. Export secrets from homelab's SOPS file into 1Password ([inventory §14](inventory.md#14-secrets-to-export-from-homelabs-sops-file-before-deleting-it)).
 2. `sysupgrade -b` backups of er605 and eap225; `pg_dump` of Miniflux if mephisto is touched.
-3. Read warden and console; complete inventory §10.
+3. ~~Read warden and console; complete inventory §10.~~ Done: the Go warden must match §10, including the console's needs.
 4. Measure er605's free RAM.
 5. Image Builder in a container; eap225 image first (smaller, the router keeps the house online).
 6. er605 image with Python warden as is, for parity.

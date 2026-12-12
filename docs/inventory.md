@@ -1,6 +1,6 @@
 # Inventory: what er605 and eap225 do today
 
-Everything the homelab-managed router and access point provide on 2026-12-12 (homelab at 5776322). The rebuild is done when every row has a home. Section 10 is from homelab's configuration of warden; the warden and console repos hold the rest of its behaviour and still need reading.
+Everything the homelab-managed router and access point provide on 2026-12-12 (homelab at 5776322). The rebuild is done when every row has a home. Section 10 also covers warden (at 51eeaaf) and the console (at 9e9fc36).
 
 Where each feature ends up:
 
@@ -110,16 +110,78 @@ The only feature that is code rather than config. Without it a device switched t
 
 ## 10. warden on er605 (code)
 
-| Part | What |
-|---|---|
-| Connection | MQTT over TLS to Funnel `mephisto.tail6aa22b.ts.net:8443`; user and topic `er605`; last will `offline` |
-| `system` | uptime, memory, load, free space on `/overlay` |
-| `wake` | Wake-on-LAN for devil (broadcast `192.168.0.255`), ping for its power state |
-| `wan` | per ISP: online, loss, latency, degraded, cycle usage, cap, live rates; device preferences |
-| `clients` | LAN devices with link (wired or Wi-Fi from eap225's `hostapd.*` `get_clients`) and ISP; `isp` command through `wanpref` |
-| Security | user `warden` (UID 200), procd `no_new_privs`, ICMP only through `ping_group_range`, respawn |
+From warden at 51eeaaf (Python, ~1,500 lines plus tests) and console at 9e9fc36. er605 runs the modules `system`, `wake`, `wan` and `clients`; `power`, `sensors` and `ups` were devil's and return if devil runs an agent again.
 
-The console on mephisto renders all of it from `meta`, `state` and `meta.commands`. Bus contract: [architecture.md](architecture.md#bus-contract).
+### Bus and agent
+
+| Behaviour | Detail |
+|---|---|
+| Connection | MQTT over TLS (system CA store) to Funnel `mephisto.tail6aa22b.ts.net:8443`, user and client id `er605`/`warden-er605`, keepalive 30 s, reconnect every 2–30 s, QoS 1, up to 100 queued messages |
+| Topics | `home/er605/meta`, `state`, `status` retained; `event` not; subscribes to `cmd` |
+| `status` | `online` on connect, `offline` on clean stop and as the last will |
+| `meta` | `kind: warden`, `version`, `modules`, `commands` (plus `refresh`), `wakes` from `wake` |
+| `state` | one object keyed by module, published on any change and at least every 30 s |
+| Commands | `<command> [args…] [source]`, at most 96 bytes, every word `^[a-z0-9_.-]{1,31}$`, argument count fixed per command; `source` defaults to `mqtt` |
+| `refresh` | republishes `meta` and `state` |
+| Rejections | event `rejected` with `reason`: `malformed`, `unknown command`, `unknown target`, `invalid ip`, `unknown isp`, `not a reserved address` |
+| Resume | a wall-clock jump of more than 5 s over the monotonic clock (suspend) republishes `online` and emits `resumed` |
+| Robustness | each module polls on its own thread; a failing poll is logged once per distinct error and skipped, so state never freezes while the agent reads online; all module code runs under one lock |
+
+### `system`
+
+`kernel`, `uptime_s`, `boot_time`, `load` (1, 5, 15 min), `mem_used_pct` (from `MemAvailable`), `disks`: `mount`, `used_pct` (as `df`, root-reserved blocks excluded), `size_bytes`, for `/overlay`.
+
+### `wake`
+
+| Behaviour | Detail |
+|---|---|
+| `wake <target>` | UDP magic packet to `192.168.0.255:9`, always sent even if the target looks online |
+| Power state | ICMP echo over an unprivileged socket every 5 s (1 s while waking); `online`, `offline` after 3 misses, `waking`, `unknown` until the first ping; `last_seen_s`, `waking_for_s` |
+| Events | `wake_sent`, `wake_failed`, `up` (with `after_s` after a wake), `down`, `wake_timeout` after 180 s |
+| Fault | a refused ping socket (`ping_group_range` missing) is logged, not read as offline |
+
+### `wan`
+
+| Behaviour | Detail |
+|---|---|
+| Links | `bsnl=wan_bsnl/wan1`, `railwire=wan_railwire/lan2`, `jio=wan_jio/lan3` in failover order; polled every second |
+| Status | mwan3track's `STATUS` file per interface; missing means `down`; `active` is the first online link |
+| Usage | `vnstat --json m 1` every 60 s, rx + tx of the current cycle per device; `cap_bytes` for Jio (1000 GB); on failure the last values stay and `usage_error` says why |
+| Live rates | `rx_bps`, `tx_bps` over 5 s from `/sys/class/net/<dev>/statistics`; republished only on a change of 100 kbit/s or 10 % |
+| Quality | each new `TRACK_<ip>` round (by mtime) is a sample, with `LATENCY_<ip>` when up; 60 s window, at least 20 samples; `loss_pct`, median `latency_ms`; republished on 1 point of loss or 20 % of latency |
+| Degraded | at ≥ 5 % loss or ≥ 300 ms, recovered at ≤ 2 % and ≤ 200 ms; too few samples clears it; offline clears it |
+| Router notification | `ubus call wanpref degraded` on every change and every 60 s, retried after 10 s on failure |
+| `isp <ip> <isp\|auto>` | checks the address is IPv4, the ISP known, the address reserved (`uci show dhcp`), then `ubus call wanpref set` |
+| Overrides | read from `/tmp/wanpref/<ip>`; unreadable keeps the last known set and emits `error` once |
+| Per device | `via` (ISP in use: override if online and not degraded, else preference then failover order) and `override` |
+| Events | `wan_up`, `wan_down`, `wan_degraded`, `wan_recovered` (with loss and latency), `isp_set`, `isp_failed`, `error` |
+
+### `clients`
+
+| Behaviour | Detail |
+|---|---|
+| Devices | every `192.168.0.0/24` address in `ip -4 neigh` that is REACHABLE, DELAY, PROBE, STALE or PERMANENT; polled every 5 s |
+| One per device | a MAC seen at several addresses is listed at its leased address, else the freshest |
+| Names | DHCP reservation, then lease name; `reserved` flag |
+| Link | `wifi` with `band` (5 GHz at ≥ 4900 MHz) and `signal`, or `wired`, from eap225's `hostapd.*` `get_clients` over ubus JSON-RPC (session login, re-login when it expires) |
+| Route | `via` and `override` from `wan` |
+| Events | `joined`, `left` |
+| Privacy | no MAC addresses published |
+
+### Security
+
+User `warden` (UID 200, no shell), procd `no_new_privs`, respawn; ICMP only through `ping_group_range`; root actions only through `wanpref` behind the ubus ACL; secrets in `/etc/warden/{password,wifi-password}`, mode 0640, group `warden`.
+
+### Console (the UI on mephisto)
+
+- One card per device, built from `meta.kind` and `meta.commands`; no device-specific code; everything rendered with `textContent`.
+- Power badge (Online, Asleep, Off, Waking, Agent down, Offline), preferring the waker's ping over the agent's own status; age of the state, amber after 90 s.
+- **Wake** button on each machine in any device's `meta.wakes`, sent through an online waker.
+- Uptime, load, memory and disk bars.
+- Links in failover order with the active one, live rates, loss and latency, a "degraded" badge, usage with a bar against the cap.
+- Devices online with link (wired, or band and signal bars) and the ISP in use; for reserved devices an Auto/ISP choice sent as `isp <ip> <isp|auto>`, a degraded ISP marked, and where traffic actually goes when an override is not in use.
+- Recent events; a top bar with the link in use and devices online; light and dark themes.
+- Served by Caddy at `console.mephisto.iamabhay.fyi` (tailnet only), connecting over WebSocket at `/mqtt` with the `console` MQTT user, which reads `home/#` and writes `home/+/cmd` only.
 
 ## 11. eap225 (image, with secrets)
 
