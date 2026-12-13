@@ -1,8 +1,7 @@
-# ./check.sh against today's Ansible-managed devices, 2026-12-13T09:03Z
+# ./check.sh against today's Ansible-managed devices, 2026-12-13T09:17Z
 # er605
 ok wan_online
 ok failover_uses_first_online
-note down: interface wan_railwire is offline and tracking is active
 ok resolves
 ok pings
 ok dns_only_via_doh
@@ -24,6 +23,9 @@ ok jio_stb_rule
 ok prefer_jio_first
 ok no_odhcpd
 ok warden_running
+ok wanpref_set
+ok wanpref_degraded
+ok wanpref_sync
 ok clock
 # eap225
 ok two_radios_up

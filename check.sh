@@ -9,8 +9,10 @@ set -u
 on() {
   { cat <<'LIB'
 failed=0
+# A failure prints the check's last line of output, or its command if it printed nothing.
 check() { name=$1; shift
-  if "$@" >/dev/null 2>&1; then echo "ok $name"; else echo "FAIL $name: $*"; failed=$((failed + 1)); fi; }
+  if out=$("$@" 2>&1); then echo "ok $name"
+  else why=$(printf '%s\n' "$out" | tail -n1); echo "FAIL $name: ${why:-$*}"; failed=$((failed + 1)); fi; }
 clock() { d=$(( $(date +%s) - NOW )); [ "${d#-}" -lt 60 ]; }
 LIB
     cat; echo "exit \$failed"; } |
@@ -25,7 +27,7 @@ check failover_uses_first_online sh -c "mwan3 policies | awk '/^failover:/ {getl
 mwan3 interfaces | grep 'interface wan_' | grep -v ' is online' | sed 's/^ */note down: /'
 
 check resolves nslookup one.one.one.one 127.0.0.1
-check pings ping -c1 -W2 1.1.1.1
+check pings ping -c3 -W2 1.1.1.1  # passes on any reply: one lost packet is not an outage
 # Only the two DoH proxies upstream ("/domain/" with no server is answered locally; "/domain/addr" forwards, so it
 # must fail), no plain fallback from resolv.conf, and both proxies listening.
 check dns_only_via_doh sh -c '[ "$(uci get dhcp.@dnsmasq[0].server | tr " " "\n" | grep -v "^/.*/\$" | sort | xargs)" = "127.0.0.1#5053 127.0.0.1#5054" ]'
@@ -57,6 +59,80 @@ check jio_stb_rule sh -c '[ "$(uci -q get mwan3.device_jio_stb.src_ip)" = 192.16
 check prefer_jio_first sh -c '[ "$(uci -q get mwan3.prefer_jio.use_member | cut -d" " -f1)" = wan_jio_m1 ]'
 check no_odhcpd sh -c '! pgrep odhcpd'
 check warden_running /etc/init.d/warden running
+
+# ISP switching (homelab's verify.yml, ported). They change router state and put it back. BusyBox has no su:
+# as_warden runs Python on stdin with warden's uid (200), after helpers for wanpref's ubus calls.
+as_warden() { { cat <<'PY'
+import json, os, subprocess
+os.setgid(200)
+os.setuid(200)
+def call(method, args):
+    out = subprocess.run(["ubus", "call", "wanpref", method, json.dumps(args)],
+                         capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+probe = "192.168.0.254"
+PY
+  cat; } | python3 -; }
+
+# Callable by warden; refuses a non-LAN address and an unreserved one (except "auto"); overrides readable.
+wanpref_set() { as_warden <<'PY'
+assert call("set", {"ip": "198.51.100.1", "isp": "auto"}) == {"error": "not a LAN address"}, "non-LAN accepted"
+unreserved = "192.168.0.253"
+assert call("set", {"ip": unreserved, "isp": "bsnl"}) == {"error": "not a reserved address"}, "unreserved accepted"
+assert call("set", {"ip": unreserved, "isp": "auto"}) == {"ip": unreserved, "isp": "auto"}, "auto refused"
+try:
+    assert call("set", {"ip": probe, "isp": "bsnl"}) == {"ip": probe, "isp": "bsnl"}, "probe override refused"
+    assert open(f"/tmp/wanpref/{probe}").read().strip() == "bsnl", "override file wrong"
+    for name in os.listdir("/tmp/wanpref"):
+        open(os.path.join("/tmp/wanpref", name)).read()
+finally:
+    call("set", {"ip": probe, "isp": "auto"})
+PY
+}
+
+# An override to an ISP reported degraded is suspended, and returns when it recovers.
+wanpref_degraded() { as_warden <<'PY'
+def routed(ip):
+    rules = subprocess.run(["ip", "rule", "show"], capture_output=True, text=True, check=True).stdout
+    return f"from {ip} lookup" in rules
+def online(name):
+    try:
+        return open(f"/var/run/mwan3track/wan_{name}/STATUS").read().strip() == "online"
+    except FileNotFoundError:
+        return False
+isp = next(name for name in ["bsnl", "railwire", "jio"] if online(name))
+try:
+    before = open("/tmp/wanpref-degraded").read().split()
+except FileNotFoundError:
+    before = []
+assert call("degraded", {"isps": ["nosuchisp"]}) == {"error": "unknown isp"}, "unknown ISP accepted"
+try:
+    call("degraded", {"isps": [i for i in before if i != isp]})
+    assert call("set", {"ip": probe, "isp": isp}) == {"ip": probe, "isp": isp}, "probe override refused"
+    assert routed(probe), "override not applied"
+    assert call("degraded", {"isps": [isp]}) == {"isps": [isp]}, "degraded list refused"
+    assert not routed(probe), "override kept while degraded"
+    call("degraded", {"isps": []})
+    assert routed(probe), "override not restored after recovery"
+finally:
+    call("set", {"ip": probe, "isp": "auto"})
+    call("degraded", {"isps": before})
+PY
+}
+
+# wanpref-sync (as root) deletes an override for an unreserved address and keeps a reserved one.
+wanpref_sync() {
+  unreserved=/tmp/wanpref/192.168.0.253 probe=/tmp/wanpref/192.168.0.254 status=0
+  mkdir -p /tmp/wanpref && echo bsnl > "$unreserved" && echo bsnl > "$probe" && /usr/libexec/wanpref-sync
+  [ ! -e "$unreserved" ] || { echo "kept $unreserved"; status=1; }
+  [ -e "$probe" ] || { echo "deleted $probe"; status=1; }
+  rm -f "$unreserved" "$probe"; /usr/libexec/wanpref-sync
+  return $status
+}
+
+check wanpref_set wanpref_set
+check wanpref_degraded wanpref_degraded
+check wanpref_sync wanpref_sync
 check clock clock
 EOF
 a=$?
