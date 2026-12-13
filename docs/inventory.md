@@ -21,7 +21,7 @@ Verbatim homelab files (templates, tasks, handlers, `verify.yml`, `CLAUDE.md`'s 
 | LAN bridge on LAN1/LAN2 (`lan4`, `lan5`), `192.168.0.1/24` | `br-lan` | |
 | Packet steering across both cores | `network` `globals` | |
 | IPv4 only | firewall `disable_ipv6`, odhcpd disabled; no `wan6`, `ula_prefix` or `ip6assign` in `network` | Leave odhcpd out of the image. Keep devil's only uplink on er605's cable: joining an ISP router's Wi-Fi gives it an IPv6 route that bypasses failover and ISP switching |
-| Capacity | er605 ~240 MB usable RAM (warden ~20 MB), ~150 MB free flash; eap225 5.8 MB overlay | sizes the Tailscale decision and eap225's image |
+| Capacity | er605 243 MiB RAM, 124 MiB available at idle (2026-12-13; warden ~20 MB), ~150 MB free flash; eap225 5.8 MB overlay | sizes the Tailscale decision and eap225's image |
 
 ### Packages
 

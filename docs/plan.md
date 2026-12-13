@@ -28,13 +28,13 @@ Record each as a new decision when it is taken:
 
 ## Risks
 
-1. **Tailscale drops CGNAT traffic arriving on the WANs.** By default tailscaled's `ts-input` chain drops anything from `100.64.0.0/10` that doesn't arrive on `tailscale0`. All three ISPs are CGNAT (RailWire's gateway is `100.85.128.1`): DHCP renewals and replies from that range could be dropped, leases expire and a WAN go down. Fix: the node attribute `disable-linux-cgnat-drop-rule` in the tailnet policy (25.12 ships Tailscale 1.106.4, which supports it), or `tailscale set --netfilter-mode=off` with forwarding and masquerade in fw4.
+1. **Tailscale drops CGNAT traffic arriving on the WANs, but none is needed.** By default tailscaled's `ts-input` chain drops anything addressed to the router from `100.64.0.0/10` that doesn't arrive on `tailscale0`, with no exemption for established connections. Measured 2026-12-13: every WAN sits behind its ISP's ONT or router on a private /24 (BSNL `192.168.20.4` from `192.168.20.1`, RailWire `192.168.51.2` from `192.168.51.1`, Jio `192.168.31.12` from `192.168.31.1`), so DHCP and the router's own traffic are unaffected. What is lost: replies to the router itself from CGNAT hops past an ONT, i.e. inventory §6's `ping -I lan2 100.85.128.1` and those hops in a traceroute from er605. Forwarded LAN traffic is not matched (`ts-forward` drops only CGNAT sources leaving on `tailscale0`). Keep the default; set the node attribute `disable-linux-cgnat-drop-rule` (supported by 1.106.4) only if that diagnostic is wanted, or run it from a LAN host.
 2. **Tailscale's own traffic ignores mwan3 failover.** Its WireGuard and DERP packets follow the main table's lowest-metric default route (BSNL) while netifd keeps the link up, so in "BSNL upstream dead, link up" the house fails over but remote access stays down. Candidate fix: `mwan3.user` changes the main-table metric of a WAN on disconnect and connect.
 3. **Boot race between tailscaled and mwan3.** tailscaled detects mwan3 once at start (`/etc/config/mwan3` and a rule at 2001–2004 with a mark) and then places its rules at 1310–1370. mwan3 adds those rules only when a WAN comes up (its hotplug script), while tailscale starts at boot (`START=80`), so the race is real. Started too early it stays at 52xx, and mwan3's `fwmark 0x100/0x3f00 lookup 1` at 2001 swallows LAN-to-tailnet traffic. Fix: restart tailscale from `mwan3.user` on the first `connected` event if rule 1310 is missing. The mark bits don't overlap (mwan3 `0x3F00`, Tailscale `0xff0000`).
 4. **mwan3 restarts briefly remove Tailscale's rules** (it deletes 1000–3999 when it stops); tailscaled restores them about 250 ms later. `check.sh` asserts rules 1310–1370 exist.
-5. **Tailscale needs a firewall zone:** fw4 rejects forwarding by default. Zone `tailscale` on `tailscale0`: input only SSH and ICMP, forwarding `tailscale → lan`, masquerade as decided in risk 1.
+5. **Tailscale needs a firewall zone:** fw4 rejects forwarding by default. Zone `tailscale` on `tailscale0`: input only SSH and ICMP, forwarding `tailscale → lan`, masquerade by tailscaled (default netfilter mode, risk 1).
 6. **Tailscale identity on every flash.** `sysupgrade -n` wipes `tailscaled.state`, giving a new node, IP and route approval each time. It is a private key: carry it in the `-f` archive, or re-authenticate with a tagged pre-auth key per flash.
-7. **Memory peak, not idle, decides Tailscale:** dnsmasq with ~245k domains, adblock's reload, warden and tailscaled together. Measure during `/etc/init.d/adblock reload`.
+7. **Memory peak, not idle, decides Tailscale:** dnsmasq with ~245k domains, adblock's reload, warden and tailscaled together. Idle, measured 2026-12-13 with Python warden and the blocklist loaded: 243 MiB total, 64 MiB used, 124 MiB available. The peak during `/etc/init.d/adblock reload` is still to measure.
 8. **No automatic rollback for a flash.** er605 has one firmware slot; the way back is failsafe (both devices' device trees define a reset button and a failsafe LED, but it is untested on these units) or serial. An official image with today's config restored leaves DNS broken, since dnsmasq forwards only to the DoH proxies. The rollback image is an owut build of today's state (step 4).
 9. **Clock at first boot.** er605 has no RTC. At boot `sysfixtime` sets the clock to the newest file in `/etc`, and the Image Builder stamps every file with the release's date (`SOURCE_DATE_EPOCH`), so a fresh image boots in the past. DoH and the adblock feeds need valid TLS, and NTP resolves through DoH. `sysfixtime` uses the newest file's modification time, not when the archive was made, so the archive carries `/etc/home-network.stamp`, touched when the archive is created right before flashing; unpacking keeps its time. `check.sh` confirms, after a cold boot, that `ntpd` synced and DoH resolves.
 10. **Package first-boot scripts change baked files.** Compare `uci -c /rom/etc/config export <name>` with `uci export <name>` after first boot; a text diff is noisy once `uci commit` rewrites files.
@@ -44,8 +44,8 @@ Record each as a new decision when it is taken:
 
 1. Where the warden server runs. Decided later; nothing else depends on it.
 2. Go warden now, or LuCI first (`luci-app-mwan3`, `luci-app-vnstat2` on er605) over Tailscale plus a shell script for degraded-ISP detection, writing Go only for what is missed.
-3. Tailscale: `--netfilter-mode=off` with fw4 rules, or the default with `disable-linux-cgnat-drop-rule`? Which tailscale version does 25.12 ship?
-4. Do any WANs get 100.64/10 addresses or DHCP servers? (`ip -4 addr`, `ifstatus wan_<isp>`.)
+3. ~~Tailscale netfilter mode~~: the default (risk 1). 25.12 ships 1.106.4.
+4. ~~Do any WANs get 100.64/10 addresses or DHCP servers?~~ No (risk 1, measured 2026-12-13).
 5. Keep secrets out of images entirely? Verified feasible (`sysupgrade -f`, see Direction); recommended. Deciding it also decides whether a local Image Builder is needed at all.
 6. Does er605's failsafe (reset button at boot) work? Test once with serial ready.
 7. Who owns what homelab also deploys today (mephisto's bus, Funnel, console, Postgres, Miniflux, and the tailnet policy) once it is deleted.
@@ -62,14 +62,14 @@ Each step ends with `check.sh` passing; anything that changes a device has a rol
     2. `owut check` must show no downgrades. Then `owut download --force --init-script /etc/owut.d/homelab-init.sh`: without `--force` owut declines to build when nothing has changed, and without the init script the image's first boot re-enables the services homelab keeps off. owut verifies the checksum and runs `sysupgrade -T` on the result. Copy `/tmp/firmware.bin` off and record its sha256 and owut's build manifest.
     3. `sysupgrade -b` immediately after, so the backup matches that image; `gzip -t` it and list it to confirm `/etc/config`, the keep lists and the host keys are inside.
     4. Prove the pair on eap225: flash it with `sysupgrade -f <backup> <rollback image>` and run `check.sh`; it must match the baseline. er605's pair is the same procedure; it is not flashed unless needed.
-5. Measure er605's memory at idle and during an adblock reload.
+5. Measure er605's memory during an adblock reload (idle is in risk 7).
 6. Image Builder in a container, 25.12.6, both profiles; `make manifest` to record exactly what goes in.
 7. Rehearse `sysupgrade -f <archive> <image>` on eap225 with an archive built by `build.sh`: a dummy file, the stamp file, and a rendered `wireless` that differs from the live one in one harmless option (the 2.4 GHz channel). After a cold boot the dummy file and the new option are live, the clock is current before NTP, and `check.sh` passes.
 8. eap225 image; flash; `uci export` diff; `check.sh`.
 9. er605 image with Python warden unchanged, for parity; flash in a quiet window; `uci export` diff; `check.sh`; vnstat totals carried over.
 10. Tailscale on er605:
-    1. WAN addressing for 100.64/10 (question 4).
-    2. Netfilter mode and the CGNAT drop rule (question 3).
+    1. Default netfilter mode (risk 1); confirm DHCP renewals on every WAN and that only the CGNAT-hop ping is lost.
+    2. Masquerade and forwarding as tailscaled sets them, alongside fw4.
     3. Tailnet policy: `autoApprovers` for `192.168.0.0/24`, `tag:router` for er605, key expiry off.
     4. fw4 `tailscale` zone.
     5. Start after mwan3; restart from `mwan3.user` if rule 1310 is missing.
@@ -97,15 +97,16 @@ Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5
 | BusyBox: `start-stop-daemon`, `setsid`, `flock`, `nslookup` yes; `nohup`, `su`, `base64`, `stat`, `ether-wake` no | `package/utils/busybox/Config-defaults.in` |
 | mwan3 2.12.0 adds rules `id+1000/2000/3000` on interface up, deletes all of 1000–3999 on stop; table id = interface order | `net/mwan3` |
 | Tailscale 1.106.4, `START=80`, nftables by default; mwan3 detection at start only; `disable-linux-cgnat-drop-rule` supported | `net/tailscale`, `wgengine/router/osrouter/router_linux.go`, `tailcfg/nodecap` |
+| WAN addresses and DHCP servers private (`192.168.20/31/51.0/24`); er605 idle 124 MiB available of 243 | `ip -4 addr`, `ifstatus`, `free` on er605, 2026-12-13 (BusyBox `free` ignores `-m`: KiB) |
+| `ts-input` drops CGNAT sources not on `tailscale0` with no conntrack exemption; `ts-forward` drops only those leaving on `tailscale0` | `util/linuxfw/nftables_runner.go` at v1.106.4 |
 | Go agent skeleton for mipsle softfloat: 6.9 MB, 1.7 MB xz | built here with Go 1.24 |
 
 ## Still unverified
 
 Needs the devices or a build:
 
-- Memory at idle and during an adblock reload (step 5), and the Go agent's RAM on the router.
+- Memory during an adblock reload (step 5), and the Go agent's RAM on the router.
 - eap225's actual image size (the release image, with LuCI, leaves 5.8 MB free, so one without LuCI should fit).
-- Whether any WAN gets a 100.64/10 address or DHCP server, and so whether risk 1 bites (question 4).
 - Tailscale's routing during a BSNL upstream failure (risk 2: the rules are verified, the effect is reasoned, not observed).
 - Failsafe with the reset button on both devices (question 6).
 - `sysupgrade -f` end to end on this hardware (step 7).
