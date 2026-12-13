@@ -1,20 +1,12 @@
 # Beyond tplink_er605-v2's defaults (`make info`); "-name" removes a default. docs/inventory.md §1.
+# Scope (2026-12-13): fault-tolerant LAN and Wi-Fi only; nothing warden used is in the image.
 # IPv4 only, no PPPoE: removed rather than disabled.
 -odhcpd-ipv6only
 -odhcp6c
 -ppp
 -ppp-mod-pppoe
-# Multi-WAN failover and per-device ISP switching; conntrack drops a moved device's connections.
+# Multi-WAN failover.
 mwan3
-conntrack
-# wanpref is an rpcd plugin; LuCI used to pull rpcd in.
-rpcd
 # DNS over HTTPS and ad blocking.
 https-dns-proxy
 adblock
-# Usage per WAN; shaping when a WAN gets sqm rates.
-vnstat2
-sqm-scripts
-# Python warden until the Go rewrite (full python3: python3-light lacks decimal and encodings.idna).
-python3
-python3-paho-mqtt
