@@ -123,10 +123,13 @@ PY
 # wanpref-sync (as root) deletes an override for an unreserved address and keeps a reserved one.
 wanpref_sync() {
   unreserved=/tmp/wanpref/192.168.0.253 probe=/tmp/wanpref/192.168.0.254 status=0
-  mkdir -p /tmp/wanpref && echo bsnl > "$unreserved" && echo bsnl > "$probe" && /usr/libexec/wanpref-sync
+  mkdir -p /tmp/wanpref && echo bsnl > "$unreserved" && echo bsnl > "$probe" ||
+    { echo "could not write test overrides"; status=1; }
+  /usr/libexec/wanpref-sync || { echo "wanpref-sync failed"; status=1; }
   [ ! -e "$unreserved" ] || { echo "kept $unreserved"; status=1; }
   [ -e "$probe" ] || { echo "deleted $probe"; status=1; }
-  rm -f "$unreserved" "$probe"; /usr/libexec/wanpref-sync
+  rm -f "$unreserved" "$probe"
+  /usr/libexec/wanpref-sync || { echo "cleanup wanpref-sync failed"; status=1; }
   return $status
 }
 
