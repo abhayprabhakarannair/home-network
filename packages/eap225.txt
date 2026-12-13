@@ -5,7 +5,3 @@
 -odhcp6c
 -ppp
 -ppp-mod-pppoe
-# warden on er605 reads Wi-Fi clients from http://192.168.0.2/ubus; LuCI used to pull these in.
-rpcd
-uhttpd
-uhttpd-mod-ubus
