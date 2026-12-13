@@ -5,7 +5,11 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cp -r "$repo/build.sh" "$repo/packages" "$tmp/"
 mkdir "$tmp/bin"
-printf '#!/bin/sh\n[ -z "${FAIL:-}" ] || exit 3\necho "$@"\n' > "$tmp/bin/podman"
+cat > "$tmp/bin/podman" <<'STUB'
+#!/bin/sh
+[ -z "${FAIL:-}" ] || exit 3
+echo "$@"
+STUB
 chmod +x "$tmp/bin/podman"
 cd "$tmp"
 export PATH="$tmp/bin:$PATH"

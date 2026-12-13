@@ -18,15 +18,14 @@ case $host in
 esac
 
 # The ai toolbox has no podman; the host's is reached through host-spawn.
-podman=podman
-command -v podman >/dev/null 2>&1 || podman="host-spawn podman"
+command -v podman >/dev/null 2>&1 || podman() { host-spawn podman "$@"; }
 
 packages=$(grep -v '^#' "packages/$host.txt" | xargs)
 mkdir -p out
 
 case $action in
   manifest)
-    $podman run --rm "$image" make manifest PROFILE="$profile" PACKAGES="$packages" > "out/$host.manifest" ;;
+    podman run --rm "$image" make manifest PROFILE="$profile" PACKAGES="$packages" > "out/$host.manifest" ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 echo "out/$host.$action"
