@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  budget:
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'large')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      # numstat prints "-" for binary files; awk counts those as 0
+      - run: |
+          n=$(git diff --numstat "origin/${{ github.base_ref }}...HEAD" -- . ':!docs' | awk '{s += $1 + $2} END {print s + 0}')
+          echo "$n lines changed outside docs/ (budget 150; label the PR 'large' to exceed it)"
+          [ "$n" -le 150 ]
