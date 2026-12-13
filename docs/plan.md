@@ -39,6 +39,7 @@ Record each as a new decision when it is taken:
 9. **Clock at first boot.** er605 has no RTC. At boot `sysfixtime` sets the clock to the newest file in `/etc`, and the Image Builder stamps every file with the release's date (`SOURCE_DATE_EPOCH`), so a fresh image boots in the past. DoH and the adblock feeds need valid TLS, and NTP resolves through DoH. `sysfixtime` uses the newest file's modification time, not when the archive was made, so the archive carries `/etc/home-network.stamp`, touched when the archive is created right before flashing; unpacking keeps its time. `check.sh` confirms, after a cold boot, that `ntpd` synced and DoH resolves.
 10. **Package first-boot scripts change baked files.** Compare `uci -c /rom/etc/config export <name>` with `uci export <name>` after first boot; a text diff is noisy once `uci commit` rewrites files.
 11. **Losing the house's internet during a flash.** er605 is flashed at a quiet hour, with the spare ISP router ready, the last good image and backup on the laptop and the serial adapter at hand.
+12. **Tailscale on MT7621 is slow and its memory can grow under load** (researched 2026-12-13; nothing ER605-specific found, no recent crash reports). WireGuard runs in user space on an 880 MHz MIPS core without FPU: about 20 Mbps through the tunnel on other MT7621 routers, enough for SSH and the console, not for bulk copies. wireguard-go's buffer pool can grow until the kernel kills it under heavy traffic (Tailscale issue #7272, still open; `GOMEMLIMIT`/`GOGC` reduce it but do not stop it). LuCI shows tailscaled at 130–480 % of RAM: that is Go's reserved address space; real use is ~60–90 MB, so `VmRSS` is what counts. OpenWrt's package already builds `GOMIPS=softfloat` with most features omitted, so other builds gain little.
 
 ## Open questions
 
@@ -104,7 +105,9 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
     4. fw4 `tailscale` zone.
     5. Start after mwan3; restart from `mwan3.user` if rule 1310 is missing.
     6. Test: reboot with every WAN unplugged then plug one in; BSNL upstream cut; `mwan3 restart`; DHCP renewal on every WAN; subnet route and SSH from outside.
-    7. Memory again during an adblock reload.
+    7. Memory again during an adblock reload, judged by tailscaled's `VmRSS` and `MemAvailable` (not LuCI's %), with `GOMEMLIMIT` (start at 60MiB) and `GOGC` set in its init script (risk 12); and once under sustained traffic through the tunnel (a large copy over SSH), watching for growth.
+    8. Expect about 20 Mbps through the tunnel (risk 12); measure it once.
+    9. **Decided 2026-12-13: Tailscale stays on er605, tuned as far as it goes, then tested at its limits in real use; it is dropped only if it fails the bar below.** Tuning: subnet router only (no exit node, no Taildrop, `--accept-dns=false` so dnsmasq stays the only resolver, `--accept-routes=false`); `GOMEMLIMIT` and `GOGC` in its init script; tailscaled made the kernel's first victim if memory runs out (`oom_score_adj`; how to set it under procd is still to check). Limit test, about a week of normal remote use plus one deliberate worst case: a sustained large copy through the tunnel during `adblock reload`, with all three WANs up. It is unusable if any of these happens: tailscaled is killed or restarts; `MemAvailable` drops below 40 MiB; DNS or routing for the house is interrupted; an interactive SSH session stalls; or the tunnel stays below 5 Mbps. Then pivot to kernel WireGuard from er605 to mephisto (a Cloudflare name that follows mephisto's ephemeral IP, `wireguard_watchdog` re-resolving it) or, if only the console is needed remotely, no tunnel at all.
 11. [ ] Go warden to [warden-spec.md](warden-spec.md), then the server; swap it into the er605 image.
 12. [ ] *Any time.* devil on Linux: BIOS, Wake-on-LAN, watchdog, UPS shutdown with NUT and a cut-power test; test waking after a normal shutdown, after pulling power and after an hour off.
 13. [ ] Archive homelab once question 7 is settled; delete it later.
@@ -128,6 +131,7 @@ Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5
 | mwan3 2.12.0 adds rules `id+1000/2000/3000` on interface up, deletes all of 1000–3999 on stop; table id = interface order | `net/mwan3` |
 | Tailscale 1.106.4, `START=80`, nftables by default; mwan3 detection at start only; `disable-linux-cgnat-drop-rule` supported | `net/tailscale`, `wgengine/router/osrouter/router_linux.go`, `tailcfg/nodecap` |
 | WAN addresses and DHCP servers private (`192.168.20/31/51.0/24`); er605 idle 124 MiB available of 243 | `ip -4 addr`, `ifstatus`, `free` on er605, 2026-12-13 (BusyBox `free` ignores `-m`: KiB) |
+| Tailscale on MT7621: ~20 Mbps (GL-MT1300, 1.44 and 1.88.1); buffer-pool OOM under load, open (#7272, last comment 2025-11-22); LuCI % is virtual memory (~90 MB real); the OpenWrt package builds softfloat with `ts_omit_*` tags; mwan3 moves its rules to 1310–1370 and breaks exit nodes, not subnet routing (25.12.4, 1.96.4) | [forum.gl-inet.com/t/31598](https://forum.gl-inet.com/t/how-to-get-tailscale-working-on-the-beryl-mt-1300/31598), [tailscale#7272](https://github.com/tailscale/tailscale/issues/7272), [forum.openwrt.org/t/233649](https://forum.openwrt.org/t/tailscale-using-130-of-memory/233649), `net/tailscale/Makefile` and `lang/golang/golang-values.mk` in openwrt/packages, [forum.openwrt.org/t/250382](https://forum.openwrt.org/t/tailscale-exit-node-not-working-with-mwan3-on-openwrt-25-12-4-gl-inet-flint-2-mt-6000/250382); web research by a subagent, 2026-12-13 |
 | `ts-input` drops CGNAT sources not on `tailscale0` with no conntrack exemption; `ts-forward` drops only those leaving on `tailscale0` | `util/linuxfw/nftables_runner.go` at v1.106.4 |
 | homelab's SOPS file holds no root password | key names in `group_vars/all/secrets.sops.yml` at homelab 5776322; `docs/runbooks/openwrt.md` sets them by hand |
 | `jio-stb` exempt from ad blocking on er605 by hand (3 `uci` options, `adblock restart`): 233,780 domains loaded, `googlesyndication.com` NXDOMAIN for the rest of the LAN; BusyBox `nslookup` prints `** server can't find <name>: NXDOMAIN` | er605, 2026-12-13 |
@@ -140,6 +144,7 @@ Needs the devices or a build:
 
 - [ ] The Go agent's RAM on the router, and tailscaled's (step 10.7 measures the reload again with both).
 - [ ] eap225's actual image size (the release image, with LuCI, leaves 5.8 MB free, so one without LuCI should fit).
+- [ ] The OpenWrt wiki's Tailscale page reportedly gained an mwan3 section in November 2026 (second-hand: the page blocked automated reading). Read it before step 10.
 - [ ] Tailscale's routing during a BSNL upstream failure (risk 2: the rules are verified, the effect is reasoned, not observed).
 - [ ] Failsafe with the reset button on both devices (question 6).
 - [ ] `sysupgrade -f` end to end on this hardware (step 7).
