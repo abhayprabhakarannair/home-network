@@ -52,22 +52,22 @@ Record each as a new decision when it is taken:
 
 ## Steps
 
-Each step ends with `check.sh` passing; anything that changes a device has a rollback written down before it starts.
+From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing against the baseline; steps 1, 2 and 12 end with the check they name; anything that changes a device has a rollback written down before it starts. The PR that finishes a step ticks it. A step waits for the ones before it, except those marked *any time*.
 
-1. Export secrets from homelab's SOPS file into 1Password, and dropbear's host keys from both devices ([inventory §14](inventory.md#14-secrets-to-export-before-deleting-homelab)).
-2. Repository guardrails ([inventory §16](inventory.md#16-repository-guardrails-homelab-had)), then `secrets.sops.yaml` and `.sops.yaml` (the same two age recipients) from the 1Password export; `bin/` and images in `.gitignore`, kept only on encrypted disk.
-3. `check.sh`, passing against today's Ansible-managed devices: the acceptance test for every image. Save its output from both devices as the baseline, so a failure after a flash can be told apart from one that was already there.
-4. Snapshot today's state and make a verified rollback pair per device, a prerequisite for any flash:
+1. [ ] Export secrets from homelab's SOPS file into 1Password, and dropbear's host keys from both devices ([inventory §14](inventory.md#14-secrets-to-export-before-deleting-homelab)). Check: every key in the SOPS file has a 1Password item, and the exported host keys' fingerprints match `ssh-keyscan` of both devices.
+2. [ ] The rest of the repository guardrails ([inventory §16](inventory.md#16-repository-guardrails-homelab-had); the deny rules, secret scanning and `main`'s ruleset are in place): CI with gitleaks and a diff budget (a PR changing more than about 150 lines outside `docs/` fails unless labelled `large`), the hooks; then `secrets.sops.yaml` and `.sops.yaml` (the same two age recipients) from the 1Password export; `bin/` and images in `.gitignore`, kept only on encrypted disk. Check: on a test PR, CI passes; it fails on a secret generated at runtime and on a diff over budget, and passes over budget once labelled `large`; `sops -d` opens `secrets.sops.yaml` with each of the two age keys on its own.
+3. [ ] `check.sh`, passing against today's Ansible-managed devices: the acceptance test for every image. Save its output from both devices as the baseline, so a failure after a flash can be told apart from one that was already there.
+4. [ ] Snapshot today's state and make a verified rollback pair per device, a prerequisite for any flash:
     1. `cat /etc/apk/world` and `apk list --installed` (the package lists); `tar` of `/etc/vnstat` with vnstat stopped.
     2. `owut check` must show no downgrades. Then `owut download --force --init-script /etc/owut.d/homelab-init.sh`: without `--force` owut declines to build when nothing has changed, and without the init script the image's first boot re-enables the services homelab keeps off. owut verifies the checksum and runs `sysupgrade -T` on the result. Copy `/tmp/firmware.bin` off and record its sha256 and owut's build manifest.
     3. `sysupgrade -b` immediately after, so the backup matches that image; `gzip -t` it and list it to confirm `/etc/config`, the keep lists and the host keys are inside.
     4. Prove the pair on eap225: flash it with `sysupgrade -f <backup> <rollback image>` and run `check.sh`; it must match the baseline. er605's pair is the same procedure; it is not flashed unless needed.
-5. Measure er605's memory during an adblock reload (idle is in risk 7).
-6. Image Builder in a container, 25.12.6, both profiles; `make manifest` to record exactly what goes in.
-7. Rehearse `sysupgrade -f <archive> <image>` on eap225 with an archive built by `build.sh`: a dummy file, the stamp file, and a rendered `wireless` that differs from the live one in one harmless option (the 2.4 GHz channel). After a cold boot the dummy file and the new option are live, the clock is current before NTP, and `check.sh` passes.
-8. eap225 image; flash; `uci export` diff; `check.sh`.
-9. er605 image with Python warden unchanged, for parity; flash in a quiet window; `uci export` diff; `check.sh`; vnstat totals carried over.
-10. Tailscale on er605:
+5. [ ] *Any time.* Measure er605's memory during an adblock reload (idle is in risk 7).
+6. [ ] Image Builder in a container, 25.12.6, both profiles; `make manifest` to record exactly what goes in.
+7. [ ] Rehearse `sysupgrade -f <archive> <image>` on eap225 with an archive built by `build.sh`: a dummy file, the stamp file, and a rendered `wireless` that differs from the live one in one harmless option (the 2.4 GHz channel). After a cold boot the dummy file and the new option are live, the clock is current before NTP, and `check.sh` passes.
+8. [ ] eap225 image; flash; `uci export` diff; `check.sh`.
+9. [ ] er605 image with Python warden unchanged, for parity; flash in a quiet window; `uci export` diff; `check.sh`; vnstat totals carried over.
+10. [ ] Tailscale on er605:
     1. Default netfilter mode (risk 1); confirm DHCP renewals on every WAN and that only the CGNAT-hop ping is lost.
     2. Masquerade and forwarding as tailscaled sets them, alongside fw4.
     3. Tailnet policy: `autoApprovers` for `192.168.0.0/24`, `tag:router` for er605, key expiry off.
@@ -75,9 +75,9 @@ Each step ends with `check.sh` passing; anything that changes a device has a rol
     5. Start after mwan3; restart from `mwan3.user` if rule 1310 is missing.
     6. Test: reboot with every WAN unplugged then plug one in; BSNL upstream cut; `mwan3 restart`; DHCP renewal on every WAN; subnet route and SSH from outside.
     7. Memory again during an adblock reload.
-11. Go warden to [warden-spec.md](warden-spec.md), then the server; swap it into the er605 image.
-12. devil on Linux: BIOS, Wake-on-LAN, watchdog, UPS shutdown with NUT and a cut-power test; test waking after a normal shutdown, after pulling power and after an hour off.
-13. Archive homelab once question 7 is settled; delete it later.
+11. [ ] Go warden to [warden-spec.md](warden-spec.md), then the server; swap it into the er605 image.
+12. [ ] *Any time.* devil on Linux: BIOS, Wake-on-LAN, watchdog, UPS shutdown with NUT and a cut-power test; test waking after a normal shutdown, after pulling power and after an hour off.
+13. [ ] Archive homelab once question 7 is settled; delete it later.
 
 ## Evidence
 
@@ -105,8 +105,8 @@ Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5
 
 Needs the devices or a build:
 
-- Memory during an adblock reload (step 5), and the Go agent's RAM on the router.
-- eap225's actual image size (the release image, with LuCI, leaves 5.8 MB free, so one without LuCI should fit).
-- Tailscale's routing during a BSNL upstream failure (risk 2: the rules are verified, the effect is reasoned, not observed).
-- Failsafe with the reset button on both devices (question 6).
-- `sysupgrade -f` end to end on this hardware (step 7).
+- [ ] Memory during an adblock reload (step 5), and the Go agent's RAM on the router.
+- [ ] eap225's actual image size (the release image, with LuCI, leaves 5.8 MB free, so one without LuCI should fit).
+- [ ] Tailscale's routing during a BSNL upstream failure (risk 2: the rules are verified, the effect is reasoned, not observed).
+- [ ] Failsafe with the reset button on both devices (question 6).
+- [ ] `sysupgrade -f` end to end on this hardware (step 7).
