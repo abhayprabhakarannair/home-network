@@ -16,7 +16,7 @@ cat "$BASE"
 STUB
 cat > "$tmp/bin/sops" <<'STUB'
 #!/bin/sh
-if [ -n "${NOKEY:-}" ]; then echo '{}'; else echo '{"WIFI_KEY": "dummy-key"}'; fi
+if [ -n "${NOKEY:-}" ]; then echo '{}'; else echo '{"WIFI_KEY": "dum'"'"'my-key"}'; fi
 STUB
 chmod +x "$tmp/bin/podman" "$tmp/bin/ssh" "$tmp/bin/sops"
 cd "$tmp"
@@ -53,11 +53,11 @@ import sys, tarfile
 t = tarfile.open(sys.argv[1]); m = {i.name: i for i in t.getmembers()}
 read = lambda n: t.extractfile(n).read().decode()
 w = read("etc/config/wireless")
-assert w.count("'dummy-key'") == 2 and "$WIFI_KEY" not in w, "WIFI_KEY not rendered"
-assert "'$OTHER'" in w, "an unlisted $name was touched"
-assert "option channel '6'" in w, "not the repository's wireless"
+want = open("files/eap225/etc/config/wireless").read().replace("$WIFI_KEY", "dum'\\''my-key")
+assert w == want, "wireless is not the repository's file with WIFI_KEY substituted (UCI-escaped)"
+assert w.count("'dum'\\''my-key'") == 2 and "'$OTHER'" in w, "key not escaped, or an unlisted $name was touched"
 assert m["etc/shadow"].mode == 0o600 and read("etc/shadow") == "root:x\n", "a backup file changed"
-assert "etc/home-network.rehearsal" in m, "files/eap225 not added"
+assert "etc/pid.sh" in m, "files/eap225 not added"
 assert read("etc/pid.sh") == "echo $$\n", "an unlisted file was rendered"
 assert int(read("etc/home-network.stamp")) == m["etc/home-network.stamp"].mtime, "stamp wrong"
 PY

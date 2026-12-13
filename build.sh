@@ -41,7 +41,7 @@ for root, _, fs in os.walk(files):
         for n in names.get(rel, []):
             if not secrets.get(n): sys.exit(f"{rel}: {n} is unset in secrets.sops.yaml")
             if not re.search(rf"\$({n}\b|\{{{n}\}})", text): sys.exit(f"{rel}: no ${n} to substitute")
-            vals[n] = secrets[n]
+            vals[n] = secrets[n].replace("\x27", "\x27\\\x27\x27")  # shortcut: escapes for a UCI single-quoted value, the only kind of template so far
         if vals: text = string.Template(text).safe_substitute(vals)  # only listed files: Template turns $$ into $
         for n in vals:
             if re.search(rf"\$({n}\b|\{{{n}\}})", text): sys.exit(f"{rel}: ${n} left after rendering")
