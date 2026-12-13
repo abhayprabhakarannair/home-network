@@ -10,6 +10,8 @@ Where each feature ends up:
 
 Verbatim homelab files (templates, tasks, handlers, `verify.yml`, `CLAUDE.md`'s gotchas) are in [reference/homelab-sources.md](reference/homelab-sources.md): the values here are a summary, that file is the record.
 
+**Scope, 2026-12-13** ([plan](plan.md#direction)): §7 per-device ISP switching (except the Jio box's fixed rule in §6), §8 degraded-ISP detection, §9 usage and shaping and §10 warden are out of the images; they record what homelab did, for if they return.
+
 ## 1. Base system and ports (image)
 
 | Feature | Today | Note |
@@ -27,8 +29,8 @@ Verbatim homelab files (templates, tasks, handlers, `verify.yml`, `CLAUDE.md`'s 
 
 | Device | Add | Remove |
 |---|---|---|
-| er605 | `python3` (full: `python3-light` lacks `decimal` and `encodings.idna`) and `python3-paho-mqtt` until warden is rewritten; `mwan3`, `vnstat2` (not `vnstat`), `conntrack`, `sqm-scripts`, `adblock`, `https-dns-proxy` | `odhcpd*` |
-| eap225 | `rpcd`, `uhttpd`, `uhttpd-mod-ubus` (warden reads `http://192.168.0.2/ubus`; list them explicitly if LuCI is dropped). No Python: it needs ~12 MB against ~6 MB free | `dnsmasq`, `odhcpd*` |
+| er605 | `mwan3`, `adblock`, `https-dns-proxy`. Out of scope since 2026-12-13: `python3`, `python3-paho-mqtt`, `vnstat2`, `conntrack`, `sqm-scripts`, `rpcd` | `odhcpd*`, `odhcp6c`, `ppp*` |
+| eap225 | Nothing. `rpcd`, `uhttpd`, `uhttpd-mod-ubus` served warden only (out of scope since 2026-12-13). No Python: it needs ~12 MB against ~6 MB free | `dnsmasq`, `odhcpd*`, `odhcp6c`, `ppp*` |
 
 ## 2. Firewall (image)
 

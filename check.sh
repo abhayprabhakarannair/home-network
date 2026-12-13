@@ -52,90 +52,11 @@ jio-stb 20:51:f5:bc:73:88 192.168.0.7
 old-devil 3c:52:82:b9:0d:8b 192.168.0.103
 oneplus c6:11:0a:af:13:50 192.168.0.3
 satan e8:47:3a:fc:2f:3f 192.168.0.8
-wanpref-probe 02:00:00:00:00:fe 192.168.0.254
 R
 
 check jio_stb_rule sh -c '[ "$(uci -q get mwan3.device_jio_stb.src_ip)" = 192.168.0.7 ] && [ "$(uci -q get mwan3.device_jio_stb.use_policy)" = prefer_jio ]'
 check prefer_jio_first sh -c '[ "$(uci -q get mwan3.prefer_jio.use_member | cut -d" " -f1)" = wan_jio_m1 ]'
 check no_odhcpd sh -c '! pgrep odhcpd'
-check warden_running /etc/init.d/warden running
-
-# ISP switching (homelab's verify.yml, ported). They change router state and put it back. BusyBox has no su:
-# as_warden runs Python on stdin with warden's uid (200), after helpers for wanpref's ubus calls.
-as_warden() { { cat <<'PY'
-import json, os, subprocess
-os.setgid(200)
-os.setuid(200)
-def call(method, args):
-    out = subprocess.run(["ubus", "call", "wanpref", method, json.dumps(args)],
-                         capture_output=True, text=True, check=True).stdout
-    return json.loads(out)
-probe = "192.168.0.254"
-PY
-  cat; } | python3 -; }
-
-# Callable by warden; refuses a non-LAN address and an unreserved one (except "auto"); overrides readable.
-wanpref_set() { as_warden <<'PY'
-assert call("set", {"ip": "198.51.100.1", "isp": "auto"}) == {"error": "not a LAN address"}, "non-LAN accepted"
-unreserved = "192.168.0.253"
-assert call("set", {"ip": unreserved, "isp": "bsnl"}) == {"error": "not a reserved address"}, "unreserved accepted"
-assert call("set", {"ip": unreserved, "isp": "auto"}) == {"ip": unreserved, "isp": "auto"}, "auto refused"
-try:
-    assert call("set", {"ip": probe, "isp": "bsnl"}) == {"ip": probe, "isp": "bsnl"}, "probe override refused"
-    assert open(f"/tmp/wanpref/{probe}").read().strip() == "bsnl", "override file wrong"
-    for name in os.listdir("/tmp/wanpref"):
-        open(os.path.join("/tmp/wanpref", name)).read()
-finally:
-    call("set", {"ip": probe, "isp": "auto"})
-PY
-}
-
-# An override to an ISP reported degraded is suspended, and returns when it recovers.
-wanpref_degraded() { as_warden <<'PY'
-def routed(ip):
-    rules = subprocess.run(["ip", "rule", "show"], capture_output=True, text=True, check=True).stdout
-    return f"from {ip} lookup" in rules
-def online(name):
-    try:
-        return open(f"/var/run/mwan3track/wan_{name}/STATUS").read().strip() == "online"
-    except FileNotFoundError:
-        return False
-isp = next(name for name in ["bsnl", "railwire", "jio"] if online(name))
-try:
-    before = open("/tmp/wanpref-degraded").read().split()
-except FileNotFoundError:
-    before = []
-assert call("degraded", {"isps": ["nosuchisp"]}) == {"error": "unknown isp"}, "unknown ISP accepted"
-try:
-    call("degraded", {"isps": [i for i in before if i != isp]})
-    assert call("set", {"ip": probe, "isp": isp}) == {"ip": probe, "isp": isp}, "probe override refused"
-    assert routed(probe), "override not applied"
-    assert call("degraded", {"isps": [isp]}) == {"isps": [isp]}, "degraded list refused"
-    assert not routed(probe), "override kept while degraded"
-    call("degraded", {"isps": []})
-    assert routed(probe), "override not restored after recovery"
-finally:
-    call("set", {"ip": probe, "isp": "auto"})
-    call("degraded", {"isps": before})
-PY
-}
-
-# wanpref-sync (as root) deletes an override for an unreserved address and keeps a reserved one.
-wanpref_sync() {
-  unreserved=/tmp/wanpref/192.168.0.253 probe=/tmp/wanpref/192.168.0.254 status=0
-  mkdir -p /tmp/wanpref && echo bsnl > "$unreserved" && echo bsnl > "$probe" ||
-    { echo "could not write test overrides"; status=1; }
-  /usr/libexec/wanpref-sync || { echo "wanpref-sync failed"; status=1; }
-  [ ! -e "$unreserved" ] || { echo "kept $unreserved"; status=1; }
-  [ -e "$probe" ] || { echo "deleted $probe"; status=1; }
-  rm -f "$unreserved" "$probe"
-  /usr/libexec/wanpref-sync || { echo "cleanup wanpref-sync failed"; status=1; }
-  return $status
-}
-
-check wanpref_set wanpref_set
-check wanpref_degraded wanpref_degraded
-check wanpref_sync wanpref_sync
 check clock clock
 EOF
 a=$?
