@@ -66,7 +66,7 @@ Verbatim homelab files (templates, tasks, handlers, `verify.yml`, `CLAUDE.md`'s 
 | Daily refresh: `30 4 * * * /etc/init.d/adblock reload` (`reload` downloads; `restart` only rebuilds from the copies in RAM; the init script refuses while a run is in progress) | `/etc/crontabs/root`, 0600: bake it; `cron` enabled and running |
 | Lists re-fetched when a WAN comes up | `adb_trigger` per WAN |
 | LAN DNS bridged to 1.1.1.1 while dnsmasq restarts | `adb_nftbridge 1`, `adb_bridgednsv4 1.1.1.1` |
-| Exempt devices by MAC get plain, unfiltered DNS (none; the Jio box is the candidate) | `adb_nftallow 1`, `adb_allowdnsv4 1.1.1.1`, `adb_nftmacallow` per MAC, only when something is exempt |
+| Exempt devices by MAC get plain, unfiltered DNS: `jio-stb`, since 2026-12-13 (live channels failed to load), set by hand on er605, not in homelab | `adb_nftallow 1`, `adb_allowdnsv4 1.1.1.1`, `adb_nftmacallow '20:51:f5:bc:73:88'` |
 | Allowlist (empty) | `/etc/adblock/adblock.allowlist` |
 
 After a flash there is no blocklist until a WAN comes up and `adb_trigger` starts the first download.

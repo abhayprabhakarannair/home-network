@@ -70,10 +70,10 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
 3. [ ] `check.sh`, passing against today's Ansible-managed devices: the acceptance test for every image. Save its output from both devices as the baseline, so a failure after a flash can be told apart from one that was already there.
     - **Split in two PRs**, since homelab's router checks are ~280 lines of Ansible: **3a** the read-only checks and the baseline; **3b** the ISP-switching checks, which change router state and put it back (homelab's three `wanpref` tasks, ported as they are: Python's `os.setuid` to act as `warden`, which today's devices and the parity image have).
     - **3a, `check.sh`** (repository root, POSIX `sh`, run on the laptop): `./check.sh` checks both devices over `ssh -i ~/.ssh/homelab`, prints `ok <name>` or `FAIL <name>: <why>` per check, never a secret value, and exits non-zero if any failed. Each device's commands go in one `ssh … sh -s` heredoc, so a device costs one connection. From inventory §12's list:
-        - er605: at least one WAN online and the `failover` policy at 100 % on the first online one; WANs down are printed, not failed; `nslookup one.one.one.one 127.0.0.1` and `ping -c1 -W2 1.1.1.1`; `dhcp.@dnsmasq[0].server` is exactly `127.0.0.1#5053 127.0.0.1#5054` and both ports listen; adblock `enabled` with more than 50,000 domains; the 8 reservations (names and MACs, plain text as decided in step 2) in `uci show dhcp`; `jio-stb`'s rule and the `prefer_jio` policy with `wan_jio_m1` first; no `odhcpd`; `warden` running.
+        - er605: at least one WAN online and the `failover` policy at 100 % on the first online one; WANs down are printed, not failed; `nslookup one.one.one.one 127.0.0.1` and `ping -c1 -W2 1.1.1.1`; `dhcp.@dnsmasq[0].server` is exactly `127.0.0.1#5053 127.0.0.1#5054` and both ports listen; adblock `enabled` with more than 50,000 domains and `jio-stb`'s MAC in `nft list set inet adblock mac_allow`; the 8 reservations (names and MACs, plain text as decided in step 2) in `uci show dhcp`; `jio-stb`'s rule and the `prefer_jio` policy with `wan_jio_m1` first; no `odhcpd`; `warden` running.
         - eap225: exactly 2 radios, both up, one SSID on both (compared, not named); no `dnsmasq` or `odhcpd`; as a LAN client, `nslookup googlesyndication.com 192.168.0.1` is NXDOMAIN and `one.one.one.one` resolves.
         - both: clock within 60 s of the laptop's.
-        - Dropped: cake (no WAN is shaped; it returns with `sqm`), the ad-block exemption set (empty), `owut check` and the sysupgrade keep list (images replace both).
+        - Dropped: cake (no WAN is shaped; it returns with `sqm`), `owut check` and the sysupgrade keep list (images replace both).
         - Moved to step 11: warden over MQTT. It needs the console's MQTT login, which stays in homelab; until then `warden` running is the check.
     - **Baseline**: `docs/check-baseline.txt`, the output of `./check.sh` against today's devices, with the date.
     - **CI**: a `check` job running `shellcheck check.sh` (preinstalled on GitHub's runners), as inventory §16 planned.
@@ -121,6 +121,7 @@ Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5
 | WAN addresses and DHCP servers private (`192.168.20/31/51.0/24`); er605 idle 124 MiB available of 243 | `ip -4 addr`, `ifstatus`, `free` on er605, 2026-12-13 (BusyBox `free` ignores `-m`: KiB) |
 | `ts-input` drops CGNAT sources not on `tailscale0` with no conntrack exemption; `ts-forward` drops only those leaving on `tailscale0` | `util/linuxfw/nftables_runner.go` at v1.106.4 |
 | homelab's SOPS file holds no root password | key names in `group_vars/all/secrets.sops.yml` at homelab 5776322; `docs/runbooks/openwrt.md` sets them by hand |
+| `jio-stb` exempt from ad blocking on er605 by hand (3 `uci` options, `adblock restart`): 233,780 domains loaded, `googlesyndication.com` NXDOMAIN for the rest of the LAN; BusyBox `nslookup` prints `** server can't find <name>: NXDOMAIN` | er605, 2026-12-13 |
 | Go agent skeleton for mipsle softfloat: 6.9 MB, 1.7 MB xz | built here with Go 1.24 |
 
 ## Still unverified
