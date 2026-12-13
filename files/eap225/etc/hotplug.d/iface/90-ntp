@@ -1,0 +1,3 @@
+# ntpd starts in its ujail before lan's DHCP lease brings DNS, and never resolves its servers (plan step 8):
+# restart it once lan is up.
+if [ "$ACTION" = ifup ] && [ "$INTERFACE" = lan ]; then /etc/init.d/sysntpd restart; fi

@@ -1,10 +1,12 @@
 #!/bin/sh
 # Builds for one device in OpenWrt's Image Builder container (docs/plan.md, steps 6-9).
 #   ./build.sh <er605|eap225> manifest   the packages an image would hold, into out/<host>.manifest
-#   ./build.sh <er605|eap225> archive    the sysupgrade -f archive, into out/<host>-archive.tar.gz (0600: holds secrets)
+#   ./build.sh <er605|eap225> image      the sysupgrade image from files/<host>/ minus the rendered files, into out/<host>-bin/
+#   ./build.sh <er605|eap225> archive    the sysupgrade -f archive, into out/<host>-archive.tar.gz (0600: holds secrets):
+#                                        the rendered files, the device's shadow and host keys, and the stamp
 set -eu
 
-usage="usage: ./build.sh <er605|eap225> <manifest|archive>"
+usage="usage: ./build.sh <er605|eap225> <manifest|image|archive>"
 host=${1:?$usage}
 action=${2:?$usage}
 
@@ -26,7 +28,8 @@ esac
 # The ai toolbox has no podman; the host's is reached through host-spawn.
 command -v podman >/dev/null 2>&1 || podman() { host-spawn podman "$@"; }
 
-# Writes base + files/<host>/ (named secrets substituted with string.Template, other $names kept) + the stamp.
+# Writes base (the device's own files) + the listed files/<host>/ files rendered + the stamp.
+# Named secrets are substituted with string.Template; other $names are kept.
 # shellcheck disable=SC2016 # Python source: its $ are literal
 archive_py='
 import io, json, os, re, string, sys, tarfile, time
@@ -34,21 +37,17 @@ secrets = json.load(sys.stdin)
 base, files, out, *render = sys.argv[1:]
 names = dict((p, n.split(",")) for p, n in (r.split("=") for r in render))
 over = {}
-for root, _, fs in os.walk(files):
-    for f in fs:
-        rel = os.path.relpath(os.path.join(root, f), files)
-        text = open(os.path.join(root, f)).read()
-        vals = {}
-        for n in names.get(rel, []):
-            if not secrets.get(n): sys.exit(f"{rel}: {n} is unset in secrets.sops.yaml")
-            if not re.search(rf"\$({n}\b|\{{{n}\}})", text): sys.exit(f"{rel}: no ${n} to substitute")
-            vals[n] = secrets[n].replace("\x27", "\x27\\\x27\x27")  # shortcut: escapes for a UCI single-quoted value, the only kind of template so far
-        if vals: text = string.Template(text).safe_substitute(vals)  # only listed files: Template turns $$ into $
-        for n in vals:
-            if re.search(rf"\$({n}\b|\{{{n}\}})", text): sys.exit(f"{rel}: ${n} left after rendering")
-        over[rel] = text.encode()
-for p in names:
-    if p not in over: sys.exit(f"{p}: listed for rendering but not in {files}")
+for rel, ns in names.items():
+    text = open(os.path.join(files, rel)).read()
+    vals = {}
+    for n in ns:
+        if not secrets.get(n): sys.exit(f"{rel}: {n} is unset in secrets.sops.yaml")
+        if not re.search(rf"\$({n}\b|\{{{n}\}})", text): sys.exit(f"{rel}: no ${n} to substitute")
+        vals[n] = secrets[n].replace("\x27", "\x27\\\x27\x27")  # shortcut: escapes for a UCI single-quoted value, the only kind of template so far
+    text = string.Template(text).safe_substitute(vals)
+    for n in vals:
+        if re.search(rf"\$({n}\b|\{{{n}\}})", text): sys.exit(f"{rel}: ${n} left after rendering")
+    over[rel] = text.encode()
 now = int(time.time())
 over["etc/home-network.stamp"] = f"{now}\n".encode()  # risk 9: sysfixtime sets the clock from the newest file in /etc
 def add(dst, ti, data):
@@ -57,9 +56,8 @@ def add(dst, ti, data):
 tmp = out + ".tmp"
 with tarfile.open(base) as src, tarfile.open(fileobj=os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb"), mode="w:gz") as dst:
     for m in src.getmembers():
-        rel = m.name.lstrip("./")
-        if rel in over: add(dst, m, over.pop(rel))
-        else: dst.addfile(m, src.extractfile(m) if m.isfile() else None)
+        if m.name.lstrip("./") in over: sys.exit(f"{m.name}: both rendered and taken from the device")
+        dst.addfile(m, src.extractfile(m) if m.isfile() else None)
     for rel, data in over.items():
         ti = tarfile.TarInfo(rel); ti.mode = 0o644
         add(dst, ti, data)
@@ -73,14 +71,27 @@ case $action in
   manifest)
     podman run --rm "$image" make manifest PROFILE="$profile" PACKAGES="$packages" > "out/$host.manifest"
     echo "out/$host.manifest" ;;
+  image)
+    # git keeps no modes, and rendered files hold secrets: they go in the archive, never the image.
+    rm -rf "out/files-$host" "out/$host-bin"
+    cp -r "files/$host" "out/files-$host"
+    for r in $render; do rm "out/files-$host/${r%%=*}"; done
+    [ ! -d "out/files-$host/etc/dropbear" ] || chmod 700 "out/files-$host/etc/dropbear"
+    [ ! -f "out/files-$host/etc/dropbear/authorized_keys" ] || chmod 600 "out/files-$host/etc/dropbear/authorized_keys"
+    # Root in a rootless container is this user, so it can write out/.
+    podman run --rm --user root -v "$PWD/out:/out:z" "$image" \
+      make image PROFILE="$profile" PACKAGES="$packages" FILES="/out/files-$host" BIN_DIR="/out/$host-bin"
+    bin=$(ls "out/$host-bin/"*-squashfs-sysupgrade.bin)
+    (cd "out/$host-bin" && sha256sum "${bin##*/}" > "${bin##*/}.sha256")
+    echo "$bin" ;;
   archive)
     : "${SOPS_AGE_SSH_PRIVATE_KEY_FILE:=$HOME/.ssh/homelab}"
     export SOPS_AGE_SSH_PRIVATE_KEY_FILE
     umask 077
     base=$(mktemp)
     trap 'rm -f "$base"' EXIT
-    # shortcut: the live backup is the base (step 7's rehearsal); step 8 builds from files/ alone.
-    ssh -i ~/.ssh/homelab -o BatchMode=yes "root@$ip" 'sysupgrade -b -' > "$base"
+    # The device's own: root's password hash and its SSH host keys (known_hosts stays valid).
+    ssh -i ~/.ssh/homelab -o BatchMode=yes "root@$ip" 'cd / && tar czf - etc/shadow etc/dropbear/dropbear_*_host_key' > "$base"
     # Secrets reach Python on stdin, never in argv or the environment.
     # shellcheck disable=SC2086 # $render is a list of words
     sops -d --output-type json secrets.sops.yaml | python3 -I -c "$archive_py" "$base" "files/$host" "out/$host-archive.tar.gz" $render
