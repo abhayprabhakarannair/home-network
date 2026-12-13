@@ -44,6 +44,7 @@ with tarfile.open(sys.argv[1], "w:gz") as t:
     for name, mode, data in [("etc/shadow", 0o600, b"root:x\n"), ("etc/config/wireless", 0o644, b"live\n")]:
         ti = tarfile.TarInfo(name); ti.mode, ti.size = mode, len(data); t.addfile(ti, io.BytesIO(data))
 PY
+# shellcheck disable=SC2016 # a literal $OTHER, which rendering must keep
 printf "\toption note '%s'\n" '$OTHER' >> files/eap225/etc/config/wireless
 printf 'echo $$\n' > files/eap225/etc/pid.sh
 ./build.sh eap225 archive >/dev/null
@@ -62,6 +63,7 @@ assert read("etc/pid.sh") == "echo $$\n", "an unlisted file was rendered"
 assert int(read("etc/home-network.stamp")) == m["etc/home-network.stamp"].mtime, "stamp wrong"
 PY
 if NOKEY=1 ./build.sh eap225 archive >/dev/null 2>&1; then echo "FAIL: a missing secret did not fail the archive"; exit 1; fi
+# shellcheck disable=SC2016 # matches the literal $WIFI_KEY
 sed -i 's/\$WIFI_KEY/plain/' files/eap225/etc/config/wireless
 if ./build.sh eap225 archive >/dev/null 2>&1; then echo "FAIL: a template without \$WIFI_KEY was accepted"; exit 1; fi
 echo "ok build.sh"

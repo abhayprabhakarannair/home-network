@@ -27,6 +27,7 @@ esac
 command -v podman >/dev/null 2>&1 || podman() { host-spawn podman "$@"; }
 
 # Writes base + files/<host>/ (named secrets substituted with string.Template, other $names kept) + the stamp.
+# shellcheck disable=SC2016 # Python source: its $ are literal
 archive_py='
 import io, json, os, re, string, sys, tarfile, time
 secrets = json.load(sys.stdin)
