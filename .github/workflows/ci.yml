@@ -14,7 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - run: shellcheck check.sh
+      - run: shellcheck check.sh build.sh test/build.sh
+      - run: test/build.sh
 
   secrets:
     runs-on: ubuntu-latest

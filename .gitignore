@@ -1,3 +1,4 @@
 bin/
 *.tar.gz
 .claude/settings.local.json
+out/
