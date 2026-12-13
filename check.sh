@@ -3,7 +3,9 @@
 # "FAIL <name>: <command>"; exits non-zero if anything failed. Never prints a secret.
 set -u
 
-# Runs stdin as root on device $1, after helpers shared by both devices. NOW is the laptop's clock.
+# Runs stdin as root on device $1, after helpers shared by both devices. NOW is the laptop's clock,
+# so it is expanded here, not on the device.
+# shellcheck disable=SC2029
 on() {
   { cat <<'LIB'
 failed=0
@@ -12,7 +14,6 @@ check() { name=$1; shift
 clock() { d=$(( $(date +%s) - NOW )); [ "${d#-}" -lt 60 ]; }
 LIB
     cat; echo "exit \$failed"; } |
-    # shellcheck disable=SC2029 # NOW is meant to be the laptop's time, expanded here
     ssh -i "$HOME/.ssh/homelab" -o BatchMode=yes -o ConnectTimeout=5 "root@$1" "NOW=$(date +%s) sh -s"
 }
 
