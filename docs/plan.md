@@ -50,6 +50,7 @@ Record each as a new decision when it is taken:
 5. Keep secrets out of images entirely? Verified feasible (`sysupgrade -f`, see Direction); recommended. Deciding it also decides whether a local Image Builder is needed at all.
 6. Does er605's failsafe (reset button at boot) work? Test once with serial ready.
 7. Who owns what homelab also deploys today (mephisto's bus, Funnel, console, Postgres, Miniflux, and the tailnet policy) once it is deleted.
+8. VLANs, parked 2026-12-13 until there are several smart devices or guests: Media/IoT (`192.168.10.0/24`, internet only, no connections into Main) and Guest Wi-Fi (`192.168.20.0/24`, internet only, clients isolated), each an SSID on eap225 over a tagged link from er605. Not now: only the Jio box (on Wi-Fi) would move, its per-device rules already work, and warden, `wanpref`, `check.sh` and DHCP all assume one LAN; casting across VLANs would need mDNS relaying.
 
 ## Steps
 
