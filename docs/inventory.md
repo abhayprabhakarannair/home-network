@@ -284,7 +284,7 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 
 ## 14. Secrets to export before deleting homelab
 
-None ([plan step 1](plan.md#steps)). The DHCP reservations and Wake-on-LAN MACs and IPs are in er605's `uci show dhcp`; `mqtt.er605` and `ap_api.*` are on the devices; the Wi-Fi password and root passwords (never in SOPS: the runbook sets them by hand) are known to the user. The rest of homelab's SOPS file is homelab's and can be regenerated, and it stays readable in the archived repository while its age key is in 1Password. Dropbear's host keys are copied from the device into each flash's `-f` archive.
+None ([plan step 1](plan.md#steps)). The DHCP reservations and Wake-on-LAN MACs and IPs are in er605's `uci show dhcp`; `mqtt.er605` and `ap_api.*` are on the devices; the Wi-Fi password and root passwords (never in SOPS: the runbook sets them by hand) are known to the user. The rest of homelab's SOPS file is homelab's and can be regenerated, and it stays readable in the archived repository while `~/.ssh/homelab` is in 1Password. Dropbear's host keys are copied from the device into each flash's `-f` archive.
 
 ## 15. What the server must provide
 
