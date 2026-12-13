@@ -78,6 +78,7 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
     - **Baseline**: `docs/check-baseline.txt`, the output of `./check.sh` against today's devices, with the date.
     - **CI**: a `check` job running `shellcheck check.sh` (preinstalled on GitHub's runners), as inventory §16 planned.
     - **Check for 3a**: `./check.sh` exits 0 against today's devices. One deliberate failure is seen to fail: `check.sh` run with a wrong expected MAC for one reservation prints `FAIL` for it and exits non-zero (tried locally, not committed).
+    - **3a done, 2026-12-13**: every check passes against today's devices (RailWire down, noted). Eight deliberately wrong expectations (a reservation MAC, `(99%)`, 5,000,000 domains, `NOPE` for NXDOMAIN, `ntpd` for `dnsmasq`, a 0 s clock window, three radios, two SSIDs) each printed `FAIL` and the run exited 1.
 4. [ ] Snapshot today's state and make a verified rollback pair per device, a prerequisite for any flash:
     1. `cat /etc/apk/world` and `apk list --installed` (the package lists); `tar` of `/etc/vnstat` with vnstat stopped.
     2. `owut check` must show no downgrades. Then `owut download --force --init-script /etc/owut.d/homelab-init.sh`: without `--force` owut declines to build when nothing has changed, and without the init script the image's first boot re-enables the services homelab keeps off. owut verifies the checksum and runs `sysupgrade -T` on the result. Copy `/tmp/firmware.bin` off and record its sha256 and owut's build manifest.
