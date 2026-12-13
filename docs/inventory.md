@@ -306,7 +306,7 @@ Where it runs is open. Whatever runs it, agents and the console need:
 
 ## 16. Repository guardrails homelab had
 
-To recreate here before secrets or images arrive:
+All in place here since step 2 (2026-12-13), except a `check` job, which arrives with the first code (step 3). This repository adds a `budget` job (over 150 lines outside `docs/` fails unless labelled `large`).
 
 - `.claude/settings.json` denying force pushes, pushes to `main`, `--no-verify`, changing `core.hooksPath`, merging PRs, `gh repo edit` and branch-protection API calls.
 - CI jobs `check` (lint and tests) and `secrets` (gitleaks over the branch's history); a Claude review on every PR (`code-review.yml`).
