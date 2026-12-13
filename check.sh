@@ -28,6 +28,7 @@ check resolves nslookup one.one.one.one 127.0.0.1
 check pings ping -c1 -W2 1.1.1.1
 # Only the two DoH proxies upstream ("/domain/" entries are local overrides), and both listening.
 check dns_only_via_doh sh -c '[ "$(uci get dhcp.@dnsmasq[0].server | tr " " "\n" | grep -v "^/" | sort | xargs)" = "127.0.0.1#5053 127.0.0.1#5054" ]'
+check dnsmasq_noresolv sh -c '[ "$(uci -q get dhcp.@dnsmasq[0].noresolv)" = 1 ]'
 check doh_5053_listens sh -c 'netstat -lnu | grep -q " 127.0.0.1:5053 "'
 check doh_5054_listens sh -c 'netstat -lnu | grep -q " 127.0.0.1:5054 "'
 
