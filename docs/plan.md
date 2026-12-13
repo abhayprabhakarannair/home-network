@@ -113,6 +113,22 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
     - **Done 2026-12-14**: rendering pipes `sops -d --output-type json` into Python (not `sops exec-env`), so secrets are never in argv or the environment and the test can stub `sops`. Python rewrites the backup's tar member by member, so every file keeps its owner and mode (`etc/shadow` 0600). Both live keys hash-matched SOPS's `WIFI_KEY` before flashing; the rendered `wireless` differed from the live one only on line 21 (channel `auto` → `6`). Flashed 03:08:23 IST, back 03:10:59, SSH host key unchanged. After: `/etc/home-network.rehearsal` present; `uci` and `iwinfo` show channel 6; `uci export` differs from the pre-flash one only in that line; `check.sh` 29 ok, identical to the pre-flash run; `/etc/uci-defaults` empty. Clock: the stamp (03:07:56) and the rehearsal file were the newest in `/etc`, so `sysfixtime` set the clock to the stamp; `board.json` (03:08:06), the first log line (03:08:10) and `urandom.seed` (03:08:32) were written after, on the running clock; NTP corrected the ~90 s gap. No power cut: eap225 has no RTC.
     - **Channel after the rehearsal, 2026-12-14**: `files/` is back to `auto`, the pre-rehearsal value, so step 8 restores it (the `6` was only the rehearsal's marker). A scan showed the user's ISP boxes broadcasting on 5 and 11; channel 1 or switching their Wi-Fi off would help a little, not asked for. Live eap225 stays on 6 until step 8.
 8. [ ] eap225 image; flash; `uci export` diff; `check.sh`.
+    - **Split by secrecy.** The image bakes the non-secret files under `files/eap225/` (`FILES=`), so a factory reset (`firstboot`) comes back as the house's AP, not as OpenWrt's `192.168.1.1`. The `-f` archive carries only what is secret or device-specific: the rendered `etc/config/wireless`, `etc/shadow` and `etc/dropbear/dropbear_*_host_key` copied from the live device, and the stamp. `build.sh` stops basing the archive on `sysupgrade -b` (step 7's shortcut), so homelab's keep lists and owut's script are gone.
+    - **Files**, written literally from the live device (2026-12-14):
+      - `etc/config/network` and `etc/config/system`, as they are.
+      - `etc/config/dropbear`: key-only (`PasswordAuth off`, `RootPasswordAuth off`), per the Direction. Today both are `on`. Root keeps its password for the serial console.
+      - `etc/dropbear/authorized_keys` (a public key), mode 0600 and `/etc/dropbear` 0700, set by `build.sh`.
+      - Not baked: `firewall`, identical to firewall4's default (same md5 as `/rom`); `dhcp`, since there is no dnsmasq.
+    - **`build.sh eap225 image`**: `make image PROFILE=… PACKAGES=… FILES=<copy of files/eap225 minus the rendered files, modes set>` into `out/`, keeping the `.manifest` and the image's sha256 beside it. `sysupgrade -T -f` on the device before flashing; if the unsigned Image Builder image is refused, stop and ask (no `--force`).
+    - **Self-check**: `test/build.sh` adds that the `image` call passes `FILES` without `wireless`, and that the archive holds only `wireless`, `shadow`, the host keys and the stamp.
+    - **Check**, after the flash:
+      - same SSH host key, and a password login refused;
+      - `apk list --installed` equals `out/eap225.manifest`;
+      - `/etc/uci-defaults` empty, and none of homelab's keep lists or `owut`;
+      - `check.sh` matches the baseline (29 ok);
+      - overlay free space recorded.
+      - `uci export` diff against today: only the removed packages' sections (`luci`, `rpcd`, `uhttpd`, `attendedsysupgrade`, `dhcp`), dropbear's two options, 2.4 GHz back to `auto`, and anything first boot adds, each named in the PR (pitfall 1).
+    - **Rollback**: step 4's pair.
 9. [ ] er605 image within the scope above (no warden); flash in a quiet window; `uci export` diff, expecting only the scope's removals; `check.sh`.
 10. [ ] Tailscale on er605:
     1. Default netfilter mode (risk 1); confirm DHCP renewals on every WAN and that only the CGNAT-hop ping is lost.
