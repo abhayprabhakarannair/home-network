@@ -256,7 +256,7 @@ The PoE injector is passive 24 V: never cable a PC to its PoE port.
 | `sysupgrade -b` backups to `~/openwrt-backups/<host>-<time>.tar.gz`, checked with `gzip -t` | keep: they hold `/etc/shadow`, the Wi-Fi key and warden's passwords, so private |
 | Never `apk upgrade` (each package stored twice on the overlay), never `sysupgrade -F` | still true |
 | owut upgrades with a backup first | new Image Builder release |
-| SSH with the homelab key, root password | bake `authorized_keys`, the root hash and dropbear's host keys |
+| SSH with the homelab key, root password | bake `authorized_keys` and the root hash; host keys ride in the `-f` archive, copied from the device |
 
 ### What `verify.yml` checked on er605, eap225 and warden
 
@@ -276,7 +276,7 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 
 1. Packages' first-boot defaults change baked files (after upgrades they restored odhcpd's sections and `dhcp_default_duid`). Diff `/etc/config` against `files/` after each new image's first boot.
 2. `sysupgrade` without `-n` restores the old `/etc/config`, so the image's config never applies; with `-n` the vnstat database and host keys go unless handled.
-3. Images contain secrets (Wi-Fi key, MQTT password, rpcd hash, root hash, host keys): never public.
+3. Images contain secrets (Wi-Fi key, MQTT password, rpcd hash, root hash): never public.
 4. eap225 has 16 MiB flash, ~6 MB free. Image Builder images carry no LuCI, so `rpcd`, `uhttpd` and `uhttpd-mod-ubus` must be listed explicitly.
 5. er605's dropbear has no sftp server: OpenSSH's `scp` needs `-O`. Dropbear drops a session whose command exceeds 9000 bytes, and kills its background jobs on logout, `nohup` included (detach another way). BusyBox there has no `base64` or `stat`.
 6. Stock TP-Link SSH (dropbear 2018) needs `-o HostKeyAlgorithms=ssh-rsa`; only relevant when reinstalling from stock.
@@ -284,7 +284,7 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 
 ## 14. Secrets to export before deleting homelab
 
-From the devices: dropbear's host keys (`/etc/dropbear/dropbear_*_host_key`, also inside a `sysupgrade -b` backup) from both, before the first `-n` flash. From homelab's SOPS file into 1Password, by hand: Wi-Fi SSID and password, `dhcp_hosts.*` and `wol.*` MACs and IPs, `mqtt.er605`, `ap_api.password` and `ap_api.hash`, root passwords, the other MQTT users. The rest of the file (Cloudflare token, Tailscale OAuth client, Postgres) too, so nothing is lost with the repo.
+None ([plan step 1](plan.md#steps)). The DHCP reservations and Wake-on-LAN MACs and IPs are in er605's `uci show dhcp`; `mqtt.er605` and `ap_api.*` are on the devices; the Wi-Fi password and root passwords (never in SOPS: the runbook sets them by hand) are known to the user. The rest of homelab's SOPS file is homelab's and can be regenerated, and it stays readable in the archived repository while its age key is in 1Password. Dropbear's host keys are copied from the device into each flash's `-f` archive.
 
 ## 15. What the server must provide
 
