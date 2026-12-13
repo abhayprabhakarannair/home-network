@@ -11,7 +11,8 @@ check() { name=$1; shift
   if "$@" >/dev/null 2>&1; then echo "ok $name"; else echo "FAIL $name: $*"; failed=$((failed + 1)); fi; }
 clock() { d=$(( $(date +%s) - NOW )); [ "${d#-}" -lt 60 ]; }
 LIB
-    cat; echo 'exit $failed'; } |
+    cat; echo "exit \$failed"; } |
+    # shellcheck disable=SC2029 # NOW is meant to be the laptop's time, expanded here
     ssh -i "$HOME/.ssh/homelab" -o BatchMode=yes -o ConnectTimeout=5 "root@$1" "NOW=$(date +%s) sh -s"
 }
 
