@@ -1,0 +1,36 @@
+# ./check.sh against today's Ansible-managed devices, 2026-12-13T09:03Z
+# er605
+ok wan_online
+ok failover_uses_first_online
+note down: interface wan_railwire is offline and tracking is active
+ok resolves
+ok pings
+ok dns_only_via_doh
+ok dnsmasq_noresolv
+ok doh_5053_listens
+ok doh_5054_listens
+ok adblock_enabled
+ok adblock_over_50k
+ok adblock_exempts_jio_stb
+ok reservation_daredevil
+ok reservation_devil
+ok reservation_eap225
+ok reservation_jio-stb
+ok reservation_old-devil
+ok reservation_oneplus
+ok reservation_satan
+ok reservation_wanpref-probe
+ok jio_stb_rule
+ok prefer_jio_first
+ok no_odhcpd
+ok warden_running
+ok clock
+# eap225
+ok two_radios_up
+ok one_ssid
+ok no_dnsmasq
+ok no_odhcpd
+ok lan_ads_blocked
+ok lan_resolves
+ok clock
+# exit 0

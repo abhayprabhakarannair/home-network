@@ -10,6 +10,12 @@ permissions:
   contents: read
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: shellcheck check.sh
+
   secrets:
     runs-on: ubuntu-latest
     permissions:
