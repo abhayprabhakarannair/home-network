@@ -284,7 +284,7 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 
 ## 14. Secrets to export before deleting homelab
 
-None ([plan step 1](plan.md#steps)). The DHCP reservations and Wake-on-LAN MACs and IPs are in er605's `uci show dhcp`; `mqtt.er605` and `ap_api.*` are on the devices; the Wi-Fi password and root passwords (never in SOPS: the runbook sets them by hand) are known to the user. The rest of homelab's SOPS file is homelab's and can be regenerated, and it stays readable in the archived repository while its age key is in 1Password. Dropbear's host keys are copied from the device into each flash's `-f` archive.
+None ([plan step 1](plan.md#steps)). The DHCP reservations and Wake-on-LAN MACs and IPs are in er605's `uci show dhcp`; `mqtt.er605` and `ap_api.*` are on the devices; the Wi-Fi password and root passwords (never in SOPS: the runbook sets them by hand) are known to the user. The rest of homelab's SOPS file is homelab's and can be regenerated, and it stays readable in the archived repository while `~/.ssh/homelab` is in 1Password. Dropbear's host keys are copied from the device into each flash's `-f` archive.
 
 ## 15. What the server must provide
 
@@ -306,7 +306,7 @@ Where it runs is open. Whatever runs it, agents and the console need:
 
 ## 16. Repository guardrails homelab had
 
-To recreate here before secrets or images arrive:
+All in place here since step 2 (2026-12-13), except a `check` job, which arrives with the first code (step 3). This repository adds a `budget` job (over 150 lines outside `docs/` fails unless labelled `large`).
 
 - `.claude/settings.json` denying force pushes, pushes to `main`, `--no-verify`, changing `core.hooksPath`, merging PRs, `gh repo edit` and branch-protection API calls.
 - CI jobs `check` (lint and tests) and `secrets` (gitleaks over the branch's history); a Claude review on every PR (`code-review.yml`).
