@@ -18,7 +18,7 @@ config wifi-device 'radio1'
 	option type 'mac80211'
 	option path 'platform/ahb/18100000.wmac'
 	option band '2g'
-	option channel '6'
+	option channel '1'
 	option htmode 'HT20'
 	option country 'IN'
 
