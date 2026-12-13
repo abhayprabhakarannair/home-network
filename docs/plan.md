@@ -52,10 +52,10 @@ Record each as a new decision when it is taken:
 
 ## Steps
 
-Each step ends with `check.sh` passing; anything that changes a device has a rollback written down before it starts. The PR that finishes a step ticks it. A step waits for the ones before it, except those marked *any time*.
+From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing against the baseline; steps 1, 2 and 12 end with the check they name; anything that changes a device has a rollback written down before it starts. The PR that finishes a step ticks it. A step waits for the ones before it, except those marked *any time*.
 
-1. [ ] Export secrets from homelab's SOPS file into 1Password, and dropbear's host keys from both devices ([inventory §14](inventory.md#14-secrets-to-export-before-deleting-homelab)).
-2. [ ] The rest of the repository guardrails ([inventory §16](inventory.md#16-repository-guardrails-homelab-had); the deny rules, secret scanning and `main`'s ruleset are in place): CI with gitleaks and a diff budget (a PR changing more than about 150 lines outside `docs/` fails unless labelled `large`), the hooks; then `secrets.sops.yaml` and `.sops.yaml` (the same two age recipients) from the 1Password export; `bin/` and images in `.gitignore`, kept only on encrypted disk.
+1. [ ] Export secrets from homelab's SOPS file into 1Password, and dropbear's host keys from both devices ([inventory §14](inventory.md#14-secrets-to-export-before-deleting-homelab)). Check: every key in the SOPS file has a 1Password item, and the exported host keys' fingerprints match `ssh-keyscan` of both devices.
+2. [ ] The rest of the repository guardrails ([inventory §16](inventory.md#16-repository-guardrails-homelab-had); the deny rules, secret scanning and `main`'s ruleset are in place): CI with gitleaks and a diff budget (a PR changing more than about 150 lines outside `docs/` fails unless labelled `large`), the hooks; then `secrets.sops.yaml` and `.sops.yaml` (the same two age recipients) from the 1Password export; `bin/` and images in `.gitignore`, kept only on encrypted disk. Check: on a test PR, CI passes; it fails on a secret generated at runtime and on a diff over budget, and passes over budget once labelled `large`; `sops -d` opens `secrets.sops.yaml` with each of the two age keys on its own.
 3. [ ] `check.sh`, passing against today's Ansible-managed devices: the acceptance test for every image. Save its output from both devices as the baseline, so a failure after a flash can be told apart from one that was already there.
 4. [ ] Snapshot today's state and make a verified rollback pair per device, a prerequisite for any flash:
     1. `cat /etc/apk/world` and `apk list --installed` (the package lists); `tar` of `/etc/vnstat` with vnstat stopped.

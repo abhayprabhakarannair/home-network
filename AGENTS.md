@@ -10,7 +10,7 @@ Image-built OpenWrt for er605 and eap225, and warden in Go. Read [README.md](REA
 - No new file, script or dependency without one sentence in the PR on why an existing one won't do.
 - Unverified is never guessed: it goes in the plan's "Still unverified" list. Findings go in its Evidence table, with the source.
 - The PR that finishes a step ticks it, and updates any doc its change affects.
-- Before asking for review, run `/ponytail-review` on the diff and fix what it finds.
+- Before asking for review, review the diff as [Ponytail's review](.claude/skills/ponytail-review/SKILL.md) says (in Claude Code, `/ponytail-review`) and fix what it finds.
 - Never print or ask for secrets: the user pastes them into `sops edit`. Never merge, force-push or push to `main`; the user merges.
 
 ## Writing code
