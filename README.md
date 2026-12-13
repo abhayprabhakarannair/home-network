@@ -4,7 +4,8 @@ The home router (TP-Link ER605 v2, OpenWrt) and access point (TP-Link EAP225 v4,
 
 | Doc | What |
 |---|---|
-| [docs/plan.md](docs/plan.md) | Direction, open questions, steps |
+| [AGENTS.md](AGENTS.md) | How agents work here: one plan step per PR, plan before code, the least code |
+| [docs/plan.md](docs/plan.md) | Direction, open questions, steps; the tracker |
 | [docs/inventory.md](docs/inventory.md) | Every feature the devices provide today: the checklist for the rebuild |
 | [docs/warden-spec.md](docs/warden-spec.md) | Every warden behaviour and console dependency the Go rewrite must keep |
 | [docs/decisions.md](docs/decisions.md) | homelab's decision log, with what was rejected and why |
