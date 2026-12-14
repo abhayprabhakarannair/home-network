@@ -21,5 +21,7 @@
 
 # Tailscale (plan step 10, risk 3): tailscaled places its rules after mwan3's (1310-1370) only if mwan3's
 # exist when it starts; at boot they may not yet, so restart it once a WAN is up and they are missing.
-[ "$ACTION" = connected ] && ! ip rule | grep -q '^1310:' && /etc/init.d/tailscale restart
+# At most once per boot (/tmp is cleared), only when logged in, and in the background so mwan3 isn't held up.
+[ "$ACTION" = connected ] && [ ! -e /tmp/mwan3-tailscale-restarted ] && ! ip rule | grep -q '^1310:' &&
+  tailscale status >/dev/null 2>&1 && { : > /tmp/mwan3-tailscale-restarted; /etc/init.d/tailscale restart & }
 exit 0
