@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 # The tailscale 1.106.4-r1 package's script (openwrt/packages openwrt-25.12, net/tailscale/files/tailscale.init),
-# plus GOMEMLIMIT and GOGC (plan step 10), which the package gives no way to set.
+# plus GOMEMLIMIT, GOGC and oom_score_adj (plan step 10), which the package gives no way to set.
 
 # Copyright 2020 Google LLC.
 # Copyright (C) 2021 CZ.NIC z.s.p.o. (https://www.nic.cz/)
@@ -26,7 +26,9 @@ start_service() {
   /usr/sbin/tailscaled --cleanup
 
   procd_open_instance
-  procd_set_param command /usr/sbin/tailscaled
+  # The kernel's first victim if memory runs out (plan step 10b; procd respawns it). procd has no OOM option,
+  # so a shell sets it and execs tailscaled, which inherits it.
+  procd_set_param command /bin/sh -c 'echo 1000 > /proc/self/oom_score_adj && exec "$0" "$@"' /usr/sbin/tailscaled
 
   # Starting with v1.48.1 ENV variable is required to enable use of iptables / nftables.
   # Use nftables by default - can be changed to 'iptables' in tailscale config

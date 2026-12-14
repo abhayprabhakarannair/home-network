@@ -19,9 +19,12 @@
 # Further documentation can be found here:
 # https://openwrt.org/docs/guide-user/network/wan/multiwan/mwan3#alertsnotifications
 
-# Tailscale (plan step 10, risk 3): tailscaled places its rules after mwan3's (1310-1370) only if mwan3's
-# exist when it starts; at boot they may not yet, so restart it once a WAN is up and they are missing.
-# At most once per boot (/tmp is cleared), only when logged in, and in the background so mwan3 isn't held up.
-[ "$ACTION" = connected ] && [ ! -e /tmp/mwan3-tailscale-restarted ] && ! ip rule | grep -q '^1310:' &&
-  tailscale status >/dev/null 2>&1 && { : > /tmp/mwan3-tailscale-restarted; /etc/init.d/tailscale restart & }
+# Tailscale (plan step 10, risks 3 and 4): tailscaled places its rules after mwan3's (1310-1370) only if mwan3's
+# exist when it starts, and `mwan3 restart` empties its route table 52, which tailscaled doesn't refill. So when a WAN
+# connects and either is missing, restart it: only when logged in, at most once a minute (the three WANs connect
+# within seconds of each other), in the background so mwan3 isn't held up.
+m=/tmp/mwan3-tailscale-restarted now=$(cut -d. -f1 /proc/uptime)
+[ "$ACTION" = connected ] && { ! ip rule | grep -q '^1310:' || ! ip route show table 52 | grep -q .; } &&
+  [ $((now - $(cat $m 2>/dev/null || echo -60))) -ge 60 ] && tailscale status >/dev/null 2>&1 &&
+  { echo "$now" > $m; /etc/init.d/tailscale restart & }
 exit 0
