@@ -243,7 +243,7 @@ WARDEN_WIFI_PASSWORD_FILE=/etc/warden/wifi-password
 | 5 GHz channel 36, VHT80; 2.4 GHz auto, HT20 | `radio0` = `pci0000:00/0000:00:00.0` (`5g`), `radio1` = `platform/ahb/18100000.wmac` (`2g`): a baked file must use these board paths |
 | Bridged to the LAN, `.2` by reservation | `network`: `br-lan` on `eth0`, `lan` `proto dhcp` with no static address, so it depends on er605's `eap225` reservation |
 | No DHCP server, no router adverts | leave dnsmasq and odhcpd out of the image |
-| Read-only `warden` login for `hostapd.*` `get_clients` | `/etc/config/rpcd`: socket `/var/run/ubus/ubus.sock`, `timeout 30`, root login `$p$root` (read and write `*`), `warden` login (hash in SOPS) with read group `warden`; ACL `/usr/share/rpcd/acl.d/warden.json` (a different path from er605's ubusd ACL); needs `rpcd`, `uhttpd`, `uhttpd-mod-ubus` |
+| *Out of scope since 2026-12-13, not in the image:* read-only `warden` login for `hostapd.*` `get_clients` | `/etc/config/rpcd`: socket `/var/run/ubus/ubus.sock`, `timeout 30`, root login `$p$root` (read and write `*`), `warden` login (hash in SOPS) with read group `warden`; ACL `/usr/share/rpcd/acl.d/warden.json` (a different path from er605's ubusd ACL); needs `rpcd`, `uhttpd`, `uhttpd-mod-ubus` |
 
 The PoE injector is passive 24 V: never cable a PC to its PoE port.
 
@@ -279,10 +279,11 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 1. Packages' first-boot defaults change baked files (after upgrades they restored odhcpd's sections and `dhcp_default_duid`). Diff `/etc/config` against `files/` after each new image's first boot.
 2. `sysupgrade` without `-n` restores the old `/etc/config`, so the image's config never applies; with `-n` the vnstat database and host keys go unless handled.
 3. Images contain secrets (Wi-Fi key, MQTT password, rpcd hash, root hash): never public.
-4. eap225 has 16 MiB flash, ~6 MB free. Image Builder images carry no LuCI, so `rpcd`, `uhttpd` and `uhttpd-mod-ubus` must be listed explicitly.
+4. eap225 has 16 MiB flash; its image-built system leaves 6.7 MB free (2026-12-14). Image Builder images carry no LuCI; `rpcd`, `uhttpd` and `uhttpd-mod-ubus` are needed only if warden returns.
 5. er605's dropbear has no sftp server: OpenSSH's `scp` needs `-O`. Dropbear drops a session whose command exceeds 9000 bytes, and kills its background jobs on logout, `nohup` included (detach another way). BusyBox there has no `base64` or `stat`.
 6. Stock TP-Link SSH (dropbear 2018) needs `-o HostKeyAlgorithms=ssh-rsa`; only relevant when reinstalling from stock.
 7. The devices carry homelab's keep lists (`/lib/upgrade/keep.d/homelab-router`, `homelab-ap`, `warden`) and owut's first-boot script (`/etc/owut.d/homelab-init.sh`), and so does any `sysupgrade -b` backup. Leave them out of the images; a backup restored with `-r` brings them back.
+8. ntpd runs in a ujail and, started before the LAN's DHCP lease brings DNS, never resolves its servers: the clock stays wrong after every boot. eap225's image restarts sysntpd on lan's `ifup` (`files/eap225/etc/hotplug.d/iface/90-ntp`); check er605 after a reboot before its image (plan step 9).
 
 ## 14. Secrets to export before deleting homelab
 

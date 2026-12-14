@@ -8,6 +8,7 @@ mkdir "$tmp/bin"
 cat > "$tmp/bin/podman" <<'STUB'
 #!/bin/sh
 [ -z "${FAIL:-}" ] || exit 3
+for a; do case $a in BIN_DIR=/out/*) d=out/${a#BIN_DIR=/out/}; mkdir -p "$d"; touch "$d/x-squashfs-sysupgrade.bin" ;; esac; done
 echo "$@"
 STUB
 cat > "$tmp/bin/ssh" <<'STUB'
@@ -36,17 +37,24 @@ if FAIL=1 ./build.sh er605 manifest >/dev/null 2>&1; then echo "FAIL: a failing 
 if ./build.sh nosuchhost manifest >/dev/null 2>&1; then echo "FAIL: an unknown host was accepted"; exit 1; fi
 if ./build.sh er605 nosuchaction >/dev/null 2>&1; then echo "FAIL: an unknown action was accepted"; exit 1; fi
 
-# archive: a fake backup with a secret file and the live wireless; the template gains an unlisted $OTHER.
+# image: FILES is files/eap225 without the rendered wireless, with dropbear's modes set.
+args=$(./build.sh eap225 image)
+case $args in *"make image PROFILE=tplink_eap225-v4 "*"FILES=/out/files-eap225 BIN_DIR=/out/eap225-bin"*) ;; *) echo "FAIL image: $args"; exit 1 ;; esac
+[ ! -e out/files-eap225/etc/config/wireless ] || { echo "FAIL: wireless (a secret) staged for the image"; exit 1; }
+[ -f out/files-eap225/etc/config/network ] || { echo "FAIL: network not staged"; exit 1; }
+[ "$(stat -c %a out/files-eap225/etc/dropbear) $(stat -c %a out/files-eap225/etc/dropbear/authorized_keys)" = "700 600" ] || { echo "FAIL: dropbear modes"; exit 1; }
+[ -f out/eap225-bin/x-squashfs-sysupgrade.bin.sha256 ] || { echo "FAIL: no sha256 beside the image"; exit 1; }
+
+# archive: the device's shadow and host key, the rendered wireless, the stamp; the template gains an unlisted $OTHER.
 export BASE="$tmp/base.tar.gz"
 python3 -I - "$BASE" <<'PY'
 import io, sys, tarfile
 with tarfile.open(sys.argv[1], "w:gz") as t:
-    for name, mode, data in [("etc/shadow", 0o600, b"root:x\n"), ("etc/config/wireless", 0o644, b"live\n")]:
+    for name, mode, data in [("etc/shadow", 0o600, b"root:x\n"), ("etc/dropbear/dropbear_ed25519_host_key", 0o600, b"hk\n")]:
         ti = tarfile.TarInfo(name); ti.mode, ti.size = mode, len(data); t.addfile(ti, io.BytesIO(data))
 PY
 # shellcheck disable=SC2016 # a literal $OTHER, which rendering must keep
 printf "\toption note '%s'\n" '$OTHER' >> files/eap225/etc/config/wireless
-printf 'echo $$\n' > files/eap225/etc/pid.sh
 ./build.sh eap225 archive >/dev/null
 [ "$(stat -c %a out/eap225-archive.tar.gz)" = 600 ] || { echo "FAIL: archive is not 0600"; exit 1; }
 python3 -I - out/eap225-archive.tar.gz <<'PY'
@@ -57,9 +65,8 @@ w = read("etc/config/wireless")
 want = open("files/eap225/etc/config/wireless").read().replace("$WIFI_KEY", "dum'\\''my-key")
 assert w == want, "wireless is not the repository's file with WIFI_KEY substituted (UCI-escaped)"
 assert w.count("'dum'\\''my-key'") == 2 and "'$OTHER'" in w, "key not escaped, or an unlisted $name was touched"
-assert m["etc/shadow"].mode == 0o600 and read("etc/shadow") == "root:x\n", "a backup file changed"
-assert "etc/pid.sh" in m, "files/eap225 not added"
-assert read("etc/pid.sh") == "echo $$\n", "an unlisted file was rendered"
+assert sorted(m) == ["etc/config/wireless", "etc/dropbear/dropbear_ed25519_host_key", "etc/home-network.stamp", "etc/shadow"], sorted(m)
+assert m["etc/shadow"].mode == 0o600 and read("etc/shadow") == "root:x\n", "a device file changed"
 assert int(read("etc/home-network.stamp")) == m["etc/home-network.stamp"].mtime, "stamp wrong"
 PY
 if NOKEY=1 ./build.sh eap225 archive >/dev/null 2>&1; then echo "FAIL: a missing secret did not fail the archive"; exit 1; fi

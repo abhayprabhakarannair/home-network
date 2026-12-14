@@ -192,3 +192,13 @@ A rollback pair is an owut build of the device's current state plus a `sysupgrad
 3. At once, `sysupgrade -b /tmp/backup.tar.gz`. Then `sysupgrade -T /tmp/firmware.bin`.
 4. `scp -O` into `$d`: `firmware.bin`, `firmware-manifest.json`, `firmware.sha256sums`, owut's output, `backup.tar.gz` (chmod 0600: it holds `/etc/shadow` and the Wi-Fi key), and `vnstat.tar.gz` on er605. Check `sha256sum firmware.bin` against `firmware.sha256sums`, `gzip -t backup.tar.gz`, and that `tar tzf` lists `/etc/config`, `/lib/upgrade/keep.d/`, the dropbear host keys and `/etc/shadow`. Remove the files from the device's `/tmp`.
 5. To prove or use a pair: `sysupgrade -f backup.tar.gz firmware.bin` on the device (the image and backup copied to its `/tmp`), then `./check.sh` against `docs/check-baseline.txt`.
+
+## F. Building and flashing an image
+
+On the laptop, from the repository (`sops` on PATH and `~/.ssh/homelab`):
+
+1. `./build.sh <host> image`: the image from `files/<host>/` minus the files holding secrets, into `out/<host>-bin/` with its `.manifest` and `.sha256`.
+2. `./build.sh <host> archive`: `out/<host>-archive.tar.gz` (0600): the rendered secret files, the device's `/etc/shadow` and SSH host keys, and the clock stamp. Never copy it anywhere else.
+3. `scp -O` the `*-squashfs-sysupgrade.bin` to the device's `/tmp/firmware.bin` and the archive to `/tmp/archive.tar.gz`; compare the sha256 there with the `.sha256`; `sysupgrade -T -f /tmp/archive.tar.gz /tmp/firmware.bin` must pass (never `--force`).
+4. Save `uci export` (0600, outside the repository) and run `./check.sh`; then `sysupgrade -f /tmp/archive.tar.gz /tmp/firmware.bin`. eap225 is back in about 2.5 minutes, with the same host key.
+5. `./check.sh` must match the earlier run; diff `uci export` (pitfall 1); confirm the clock syncs (pitfall 8). Rollback: section E's pair.
