@@ -6,6 +6,7 @@ config interface 'loopback'
 
 config globals 'globals'
 	option packet_steering '1'
+	option dhcp_default_duid '00041e0038aee3ce4812b47a242d1b88388c'
 
 config device
 	option name 'br-lan'

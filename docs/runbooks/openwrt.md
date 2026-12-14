@@ -200,5 +200,5 @@ On the laptop, from the repository (`sops` on PATH and `~/.ssh/homelab`):
 1. `./build.sh <host> image`: the image from `files/<host>/` minus the files holding secrets, into `out/<host>-bin/` with its `.manifest` and `.sha256`.
 2. `./build.sh <host> archive`: `out/<host>-archive.tar.gz` (0600): the rendered secret files, the device's `/etc/shadow` and SSH host keys, and the clock stamp. Never copy it anywhere else.
 3. `scp -O` the `*-squashfs-sysupgrade.bin` to the device's `/tmp/firmware.bin` and the archive to `/tmp/archive.tar.gz`; compare the sha256 there with the `.sha256`; `sysupgrade -T -f /tmp/archive.tar.gz /tmp/firmware.bin` must pass (never `--force`).
-4. Save `uci export` (0600, outside the repository) and run `./check.sh`; then `sysupgrade -f /tmp/archive.tar.gz /tmp/firmware.bin`. eap225 is back in about 2.5 minutes, with the same host key.
+4. Save `uci export` (0600, outside the repository) and run `./check.sh`; then `sysupgrade -f /tmp/archive.tar.gz /tmp/firmware.bin`. eap225 is back in about 2.5 minutes, er605 in about 1.5, each with the same host key.
 5. `./check.sh` must match the earlier run; diff `uci export` (pitfall 1); confirm the clock syncs (pitfall 8). Rollback: section E's pair.
