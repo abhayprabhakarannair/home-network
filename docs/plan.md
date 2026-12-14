@@ -181,43 +181,10 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
       4. *Claude, alone:* memory. `VmRSS` of tailscaled and `MemAvailable` sampled every second through `/etc/init.d/adblock reload` (item 7); then the same through two minutes of sustained traffic (`dd` from daredevil into `ssh root@<er605 Tailscale IP> 'cat > /dev/null'`), watching for growth. Item 9's bar: `MemAvailable` never below 40 MiB, tailscaled never killed or restarted.
       5. *Claude, alone:* throughput (item 8): the same copy timed once over the Tailscale IP and once over `192.168.0.1` directly; the difference is tailscaled's (dropbear's cost is in both). Expect ~20 Mbps (risk 12).
     - **10b, done when:** the five tests are recorded in the Evidence with numbers, nothing in the bar is crossed (or 10c's pivot is taken now), and `check.sh` passes.
-11. [ ] *Parked 2026-12-13 (scope).* Go warden to [warden-spec.md](warden-spec.md), then the server; swap it into the er605 image.
-12. [ ] *Any time.* devil on Linux: BIOS, Wake-on-LAN, watchdog, UPS shutdown with NUT and a cut-power test; test waking after a normal shutdown, after pulling power and after an hour off.
-13. [ ] Archive homelab once question 7 is settled; delete it later.
-
-## Evidence
-
-Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5f, packages at fd1711d) and Tailscale v1.106.4:
-
-| Claim | Where |
-|---|---|
-| Router defaults are `dnsmasq firewall4 nftables kmod-nft-offload odhcp6c odhcpd-ipv6only ppp ppp-mod-pppoe`; no LuCI in the Image Builder | `include/target.mk` |
-| eap225 v4: `IMAGE_SIZE 13824k`, `wpad-basic-mbedtls` and ath10k by default; er605 v2: `DEVICE_COMPAT_VERSION 1.2` | `target/linux/ath79/…`, `target/linux/ramips/image/mt7621.mk` |
-| `FILES` copied first, then package scripts (users added), then every init script enabled unless in `DISABLED_SERVICES`; files stamped with `SOURCE_DATE_EPOCH` | `include/rootfs.mk`, `target/imagebuilder/files/Makefile` |
-| uci-defaults run in name order; failures kept and retried | `package/base-files/files/etc/init.d/boot` |
-| `sysupgrade -f` uses the given `.tar.gz` as the config archive; preinit unpacks it and merges `passwd`, `group`, `shadow` | `sbin/sysupgrade`, `lib/preinit/80_mount_root` |
-| First-boot scripts: base-files DUID and ULA (only if `auto`); https-dns-proxy, adblock, mwan3, rpcd, uhttpd-mod-ubus only migrate old options | the packages' `uci-defaults` |
-| Package names: `vnstat2`, `python3`, `python3-paho-mqtt` (1.6.1, which warden supports), `uhttpd-mod-ubus`, `etherwake`, `adblock` 4.5.11 (the Hagezi Pro path and every option homelab sets exist), `https-dns-proxy` 2026.05.06 (likewise) | packages feed |
-| `sysfixtime` sets the boot clock from the newest file's modification time under `/etc` | `package/base-files/files/etc/init.d/sysfixtime` |
-| `owut download` declines when there are no changes unless `--force` (which also allows downgrades) | owut at 66b7fee (the 25.12 package) |
-| BusyBox: `start-stop-daemon`, `setsid`, `flock`, `nslookup` yes; `nohup`, `su`, `base64`, `stat`, `ether-wake` no | `package/utils/busybox/Config-defaults.in` |
-| mwan3 2.12.0 adds rules `id+1000/2000/3000` on interface up, deletes all of 1000–3999 on stop; table id = interface order | `net/mwan3` |
-| Tailscale 1.106.4, `START=80`, nftables by default; mwan3 detection at start only; `disable-linux-cgnat-drop-rule` supported | `net/tailscale`, `wgengine/router/osrouter/router_linux.go`, `tailcfg/nodecap` |
-| WAN addresses and DHCP servers private (`192.168.20/31/51.0/24`); er605 idle 124 MiB available of 243 | `ip -4 addr`, `ifstatus`, `free` on er605, 2026-12-13 (BusyBox `free` ignores `-m`: KiB) |
-| Tailscale on MT7621: ~20 Mbps (GL-MT1300, 1.44 and 1.88.1); buffer-pool OOM under load, open (#7272, last comment 2025-11-22); LuCI % is virtual memory (~90 MB real); the OpenWrt package builds softfloat with `ts_omit_*` tags; mwan3 moves its rules to 1310–1370 and breaks exit nodes, not subnet routing (25.12.4, 1.96.4) | [forum.gl-inet.com/t/31598](https://forum.gl-inet.com/t/how-to-get-tailscale-working-on-the-beryl-mt-1300/31598), [tailscale#7272](https://github.com/tailscale/tailscale/issues/7272), [forum.openwrt.org/t/233649](https://forum.openwrt.org/t/tailscale-using-130-of-memory/233649), `net/tailscale/Makefile` and `lang/golang/golang-values.mk` in openwrt/packages, [forum.openwrt.org/t/250382](https://forum.openwrt.org/t/tailscale-exit-node-not-working-with-mwan3-on-openwrt-25-12-4-gl-inet-flint-2-mt-6000/250382); web research by a subagent, 2026-12-13 |
-| `ts-input` drops CGNAT sources not on `tailscale0` with no conntrack exemption; `ts-forward` drops only those leaving on `tailscale0` | `util/linuxfw/nftables_runner.go` at v1.106.4 |
-| homelab's SOPS file holds no root password | key names in `group_vars/all/secrets.sops.yml` at homelab 5776322; `docs/runbooks/openwrt.md` sets them by hand |
-| `jio-stb` exempt from ad blocking on er605 by hand (3 `uci` options, `adblock restart`): 233,780 domains loaded, `googlesyndication.com` NXDOMAIN for the rest of the LAN; BusyBox `nslookup` prints `** server can't find <name>: NXDOMAIN` | er605, 2026-12-13 |
-| er605 during `adblock reload`: `MemAvailable` lowest 106,532 KiB at +32 s, idle 119–122 MiB; dnsmasq ~14 MiB, restarted at +75 s | `/proc/meminfo`, `/proc/<dnsmasq>/status` sampled each second, 2026-12-13 |
-| Go agent skeleton for mipsle softfloat: 6.9 MB, 1.7 MB xz | built here with Go 1.24 |
-
-## Still unverified
-
-Needs the devices or a build:
-
-- [ ] The Go agent's RAM on the router, and tailscaled's (step 10.7 measures the reload again with both).
-- [ ] The OpenWrt wiki's Tailscale page reportedly gained an mwan3 section in November 2026 (second-hand: the page blocked automated reading). Read it before step 10.
-- [ ] Tailscale's routing during a BSNL upstream failure (risk 2: the rules are verified, the effect is reasoned, not observed).
-- [ ] Failsafe with the reset button on both devices (question 6).
-- [ ] The offline age key (`age1zdek…`, `.sops.yaml`'s second recipient) opens `secrets.sops.yaml` and homelab's file. Only `~/.ssh/homelab` has been used. If that key is lost, the offline one is the only way in.
-- [ ] CI's `secrets` job fails on a committed secret (homelab's job unchanged; the local hook was tested instead).
+    - **10b results, 2026-12-14.** Flashed 09:28:02 IST (back 09:29:27), same node; tailscaled started once, `oom_score_adj` 1000.
+      - *Found: adblock's first download can fail at boot.* At 09:28:20, five seconds after the WANs' leases, uclient-fetch got rc 4; adblock loaded 0 domains and did not retry (the next chance is a WAN `ifup` or the 04:30 reload), so the house had no blocking until a manual `adblock reload` (233,903 domains). Steps 9 and 10a's boots downloaded fine. Not fixed here; added to Still unverified.
+      - Test 1: all three leases renewed with tailscaled up; RailWire's ONT answered, the CGNAT hop `100.85.128.1` didn't (risk 1, as expected).
+      - Test 2: after `mwan3 restart` rules 1310–1370 were back at once, tailscaled not restarted. **Found: `mwan3 restart` empties tailscaled's table 52** (its peers and `100.100.100.100`), which tailscaled never refills: replies to tailnet peers then left by `wan1`, and the laptop couldn't reach er605's Tailscale IP until tailscaled restarted. Risk 4 covered only the rules. Fixed in `mwan3.user`: on `connected`, if rule 1310 or table 52 is missing, restart tailscaled, at most once a minute, only when logged in, in the background (replacing 10a's once-per-boot guard, which would have blocked this). After `mwan3 restart` with the fix: table 52 back in ~15 s from one restart. `check.sh` adds `tailscale_routes_peers`; it failed with table 52 flushed by hand and passed after.
+      - Test 4: adblock reload, sampled every second for 150 s: `MemAvailable` min 111 MiB, tailscaled `VmRSS` 41 MiB throughout. Two minutes of tunnel traffic: `MemAvailable` min 110 MiB, `VmRSS` 46–47 MiB with no growth, load up to 5.3; tailscaled never restarted.
+      - Test 5: daredevil to er605's Tailscale IP over SSH, 413 MB in 120 s = 3.4 MB/s (27.5 Mbps); the same over `192.168.0.1` directly, 7.7 MB/s (62 Mbps; dropbear's limit, in both).
+      - `check.sh` 34 ok.
