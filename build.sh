@@ -91,8 +91,9 @@ case $action in
     umask 077
     base=$(mktemp)
     trap 'rm -f "$base"' EXIT
-    # The device's own: root's password hash and its SSH host keys (known_hosts stays valid).
-    ssh -i ~/.ssh/homelab -o BatchMode=yes "root@$ip" 'cd / && tar czf - etc/shadow etc/dropbear/dropbear_*_host_key' > "$base"
+    # The device's own: root's password hash, its SSH host keys (known_hosts stays valid) and tailscaled's state if any.
+    # shellcheck disable=SC2016 # $(ls …) runs on the device
+    ssh -i ~/.ssh/homelab -o BatchMode=yes "root@$ip" 'cd / && tar czf - etc/shadow etc/dropbear/dropbear_*_host_key $(ls etc/tailscale/tailscaled.state 2>/dev/null)' > "$base"
     # Secrets reach Python on stdin, never in argv or the environment.
     # shellcheck disable=SC2086 # $render is a list of words
     sops -d --output-type json secrets.sops.yaml | python3 -I -c "$archive_py" "$base" "files/$host" "out/$host-archive.tar.gz" $render
