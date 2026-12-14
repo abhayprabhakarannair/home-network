@@ -10,3 +10,5 @@ mwan3
 # DNS over HTTPS and ad blocking.
 https-dns-proxy
 adblock
+# Subnet router for remote access (plan step 10).
+tailscale

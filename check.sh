@@ -57,6 +57,10 @@ R
 check jio_stb_rule sh -c '[ "$(uci -q get mwan3.device_jio_stb.src_ip)" = 192.168.0.7 ] && [ "$(uci -q get mwan3.device_jio_stb.use_policy)" = prefer_jio ]'
 check prefer_jio_first sh -c '[ "$(uci -q get mwan3.prefer_jio.use_member | cut -d" " -f1)" = wan_jio_m1 ]'
 check no_odhcpd sh -c '! pgrep odhcpd'
+# Tailscale (plan step 10): logged in, the LAN's route approved, its rules placed after mwan3's (risks 3, 4).
+check tailscale_running sh -c 'tailscale status --json | jsonfilter -e @.BackendState | grep -qx Running'
+check tailscale_routes_lan sh -c 'tailscale status --json | jsonfilter -e "@.Self.PrimaryRoutes[*]" | grep -qx 192.168.0.0/24'
+check tailscale_after_mwan3 sh -c 'ip rule | grep -q "^1310:"'
 check clock clock
 EOF
 a=$?

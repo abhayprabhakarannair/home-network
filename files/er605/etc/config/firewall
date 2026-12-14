@@ -43,3 +43,30 @@ config rule
 	option icmp_type 'echo-request'
 	option family 'ipv4'
 	option target 'ACCEPT'
+
+# Tailscale (plan step 10): remote devices reach the router by SSH and ping, and the LAN through it.
+# No masquerade here: tailscaled SNATs subnet-routed traffic itself.
+config zone
+	option name 'tailscale'
+	list device 'tailscale0'
+	option input 'REJECT'
+	option output 'ACCEPT'
+	option forward 'REJECT'
+
+config forwarding
+	option src 'tailscale'
+	option dest 'lan'
+
+config rule
+	option name 'Allow-Tailscale-SSH'
+	option src 'tailscale'
+	option proto 'tcp'
+	option dest_port '22'
+	option target 'ACCEPT'
+
+config rule
+	option name 'Allow-Tailscale-Ping'
+	option src 'tailscale'
+	option proto 'icmp'
+	option icmp_type 'echo-request'
+	option target 'ACCEPT'

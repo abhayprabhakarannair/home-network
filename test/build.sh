@@ -13,6 +13,7 @@ echo "$@"
 STUB
 cat > "$tmp/bin/ssh" <<'STUB'
 #!/bin/sh
+echo "$@" > "$BASE.cmd"
 cat "$BASE"
 STUB
 cat > "$tmp/bin/sops" <<'STUB'
@@ -74,6 +75,7 @@ assert int(read("etc/home-network.stamp")) == m["etc/home-network.stamp"].mtime,
 PY
 # er605 renders nothing: the archive is the device's files and the stamp.
 ./build.sh er605 archive >/dev/null
+grep -q 'etc/tailscale/tailscaled.state 2>/dev/null' "$BASE.cmd" || { echo "FAIL: the archive does not copy tailscaled's state when present"; exit 1; }
 python3 -I -c 'import sys, tarfile; n = sorted(tarfile.open(sys.argv[1]).getnames()); assert n == ["etc/dropbear/dropbear_ed25519_host_key", "etc/home-network.stamp", "etc/shadow"], n' out/er605-archive.tar.gz
 if NOKEY=1 ./build.sh eap225 archive >/dev/null 2>&1; then echo "FAIL: a missing secret did not fail the archive"; exit 1; fi
 # shellcheck disable=SC2016 # matches the literal $WIFI_KEY
