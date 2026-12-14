@@ -22,14 +22,16 @@
 # The router's own traffic (tailscaled's included, risk 2) uses the main table, where netifd orders the WANs by metric
 # whatever mwan3 thinks of them. Move a WAN mwan3 finds dead (upstream gone, link up) behind the others, and back.
 # shortcut: a DHCP renew re-adds the route at its usual metric while the WAN is still dead (every 12 h); fine for now.
-r=$(ip route show default dev "$DEVICE" 2>/dev/null | head -1) m=${r##* metric } gw=${r#default via } src=${r#* src }
+r=$(ip route show default dev "$DEVICE" 2>/dev/null | head -1) m=${r##* metric } gw=${r#default via } src=
+case $r in *" src "*) src=${r#* src } src=${src%% *} ;; esac
 case $ACTION:${m%% *} in
   disconnected:?|disconnected:??) n=$((${m%% *} + 100)) ;;
   connected:1??) n=$((${m%% *} - 100)) ;;
   *) n= ;;
 esac
-[ -n "$n" ] && ip route del default via "${gw%% *}" dev "$DEVICE" metric "${m%% *}" &&
-  ip route add default via "${gw%% *}" dev "$DEVICE" proto static src "${src%% *}" metric "$n"
+# Add the new route before deleting the old, so a failure never leaves the WAN without one.
+[ -n "$n" ] && ip route add default via "${gw%% *}" dev "$DEVICE" proto static ${src:+src "$src"} metric "$n" &&
+  ip route del default via "${gw%% *}" dev "$DEVICE" metric "${m%% *}"
 
 # Tailscale (plan step 10, risks 3 and 4): tailscaled places its rules after mwan3's (1310-1370) only if mwan3's
 # exist when it starts, and `mwan3 restart` empties its route table 52, which tailscaled doesn't refill. So when a WAN
