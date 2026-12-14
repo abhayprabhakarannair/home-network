@@ -1,0 +1,78 @@
+
+config dnsmasq
+	option domainneeded '1'
+	option boguspriv '1'
+	option filterwin2k '0'
+	option localise_queries '1'
+	option rebind_protection '1'
+	option rebind_localhost '1'
+	list rebind_domain 'mephisto.iamabhay.fyi'
+	option local '/lan/'
+	option domain 'lan'
+	option expandhosts '1'
+	option nonegcache '0'
+	option cachesize '1000'
+	option authoritative '1'
+	option readethers '1'
+	option leasefile '/tmp/dhcp.leases'
+	option noresolv '1'
+	list server '127.0.0.1#5053'
+	list server '127.0.0.1#5054'
+	list server '/use-application-dns.net/'
+	option nonwildcard '1'
+	option localservice '1'
+	option ednspacket_max '1232'
+
+config dhcp 'lan'
+	option interface 'lan'
+	option start '100'
+	option limit '150'
+	option leasetime '12h'
+	option dhcpv4 'server'
+
+config dhcp 'wan_bsnl'
+	option interface 'wan_bsnl'
+	option ignore '1'
+
+config dhcp 'wan_railwire'
+	option interface 'wan_railwire'
+	option ignore '1'
+
+config dhcp 'wan_jio'
+	option interface 'wan_jio'
+	option ignore '1'
+
+config host
+	option name 'daredevil'
+	option mac '14:b5:cd:59:32:2d'
+	option ip '192.168.0.5'
+
+config host
+	option name 'devil'
+	option mac '04:7c:16:e5:37:06'
+	option ip '192.168.0.4'
+
+config host
+	option name 'eap225'
+	option mac '3c:6a:d2:d2:d4:5e'
+	option ip '192.168.0.2'
+
+config host
+	option name 'jio-stb'
+	option mac '20:51:f5:bc:73:88'
+	option ip '192.168.0.7'
+
+config host
+	option name 'old-devil'
+	option mac '3c:52:82:b9:0d:8b'
+	option ip '192.168.0.103'
+
+config host
+	option name 'oneplus'
+	option mac 'c6:11:0a:af:13:50'
+	option ip '192.168.0.3'
+
+config host
+	option name 'satan'
+	option mac 'e8:47:3a:fc:2f:3f'
+	option ip '192.168.0.8'

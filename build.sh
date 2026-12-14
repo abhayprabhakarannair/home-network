@@ -78,6 +78,7 @@ case $action in
     for r in $render; do rm "out/files-$host/${r%%=*}"; done
     [ ! -d "out/files-$host/etc/dropbear" ] || chmod 700 "out/files-$host/etc/dropbear"
     [ ! -f "out/files-$host/etc/dropbear/authorized_keys" ] || chmod 600 "out/files-$host/etc/dropbear/authorized_keys"
+    [ ! -f "out/files-$host/etc/crontabs/root" ] || chmod 600 "out/files-$host/etc/crontabs/root"
     # Root in a rootless container is this user, so it can write out/.
     podman run --rm --user root -v "$PWD/out:/out:z" "$image" \
       make image PROFILE="$profile" PACKAGES="$packages" FILES="/out/files-$host" BIN_DIR="/out/$host-bin"

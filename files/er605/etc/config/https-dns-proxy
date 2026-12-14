@@ -1,0 +1,19 @@
+
+config main 'config'
+	option dnsmasq_config_update '-'
+	option force_dns '0'
+	option force_ip_family 'ipv4'
+	option heartbeat_domain '-'
+	option listen_addr '127.0.0.1'
+	option user 'nobody'
+	option group 'nogroup'
+
+config https-dns-proxy
+	option resolver_url 'https://cloudflare-dns.com/dns-query'
+	option bootstrap_dns '1.1.1.1,1.0.0.1'
+	option listen_port '5053'
+
+config https-dns-proxy
+	option resolver_url 'https://dns.google/dns-query'
+	option bootstrap_dns '8.8.8.8,8.8.4.4'
+	option listen_port '5054'
