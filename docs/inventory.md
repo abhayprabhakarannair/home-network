@@ -23,7 +23,7 @@ Verbatim homelab files (templates, tasks, handlers, `verify.yml`, `CLAUDE.md`'s 
 | LAN bridge on LAN1/LAN2 (`lan4`, `lan5`), `192.168.0.1/24` | `br-lan` | |
 | Packet steering across both cores | `network` `globals` | |
 | IPv4 only | firewall `disable_ipv6`, odhcpd disabled; no `wan6`, `ula_prefix` or `ip6assign` in `network` | Leave odhcpd out of the image. Keep devil's only uplink on er605's cable: joining an ISP router's Wi-Fi gives it an IPv6 route that bypasses failover and ISP switching |
-| Capacity | er605 243 MiB RAM, 124 MiB available at idle (2026-12-13; warden ~20 MB), ~150 MB free flash; eap225 5.8 MB overlay | sizes the Tailscale decision and eap225's image |
+| Capacity | er605 243 MiB RAM, 124 MiB available at idle (2026-12-13; warden ~20 MB), 94.5 MB free overlay since its image (2026-12-14); eap225 6.7 MB overlay | sizes the Tailscale decision and eap225's image |
 
 ### Packages
 
@@ -283,7 +283,7 @@ The full playbook is in [reference/homelab-sources.md](reference/homelab-sources
 5. er605's dropbear has no sftp server: OpenSSH's `scp` needs `-O`. Dropbear drops a session whose command exceeds 9000 bytes, and kills its background jobs on logout, `nohup` included (detach another way). BusyBox there has no `base64` or `stat`.
 6. Stock TP-Link SSH (dropbear 2018) needs `-o HostKeyAlgorithms=ssh-rsa`; only relevant when reinstalling from stock.
 7. The devices carry homelab's keep lists (`/lib/upgrade/keep.d/homelab-router`, `homelab-ap`, `warden`) and owut's first-boot script (`/etc/owut.d/homelab-init.sh`), and so does any `sysupgrade -b` backup. Leave them out of the images; a backup restored with `-r` brings them back.
-8. ntpd runs in a ujail and, started before the LAN's DHCP lease brings DNS, never resolves its servers: the clock stays wrong after every boot. eap225's image restarts sysntpd on lan's `ifup` (`files/eap225/etc/hotplug.d/iface/90-ntp`); check er605 after a reboot before its image (plan step 9).
+8. ntpd runs in a ujail and, started before the LAN's DHCP lease brings DNS, never resolves its servers: the clock stays wrong after every boot. eap225's image restarts sysntpd on lan's `ifup` (`files/eap225/etc/hotplug.d/iface/90-ntp`); er605 needs nothing: its `resolv.conf` points at dnsmasq from the start, and it synced unaided after three boots (plan step 9).
 
 ## 14. Secrets to export before deleting homelab
 

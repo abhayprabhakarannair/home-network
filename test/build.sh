@@ -44,6 +44,9 @@ case $args in *"make image PROFILE=tplink_eap225-v4 "*"FILES=/out/files-eap225 B
 [ -f out/files-eap225/etc/config/network ] || { echo "FAIL: network not staged"; exit 1; }
 [ "$(stat -c %a out/files-eap225/etc/dropbear) $(stat -c %a out/files-eap225/etc/dropbear/authorized_keys)" = "700 600" ] || { echo "FAIL: dropbear modes"; exit 1; }
 [ -f out/eap225-bin/x-squashfs-sysupgrade.bin.sha256 ] || { echo "FAIL: no sha256 beside the image"; exit 1; }
+args=$(./build.sh er605 image)
+case $args in *"make image PROFILE=tplink_er605-v2 "*"FILES=/out/files-er605 BIN_DIR=/out/er605-bin"*) ;; *) echo "FAIL er605 image: $args"; exit 1 ;; esac
+[ "$(stat -c %a out/files-er605/etc/crontabs/root)" = 600 ] || { echo "FAIL: er605 crontab mode"; exit 1; }
 
 # archive: the device's shadow and host key, the rendered wireless, the stamp; the template gains an unlisted $OTHER.
 export BASE="$tmp/base.tar.gz"
@@ -69,6 +72,9 @@ assert sorted(m) == ["etc/config/wireless", "etc/dropbear/dropbear_ed25519_host_
 assert m["etc/shadow"].mode == 0o600 and read("etc/shadow") == "root:x\n", "a device file changed"
 assert int(read("etc/home-network.stamp")) == m["etc/home-network.stamp"].mtime, "stamp wrong"
 PY
+# er605 renders nothing: the archive is the device's files and the stamp.
+./build.sh er605 archive >/dev/null
+python3 -I -c 'import sys, tarfile; n = sorted(tarfile.open(sys.argv[1]).getnames()); assert n == ["etc/dropbear/dropbear_ed25519_host_key", "etc/home-network.stamp", "etc/shadow"], n' out/er605-archive.tar.gz
 if NOKEY=1 ./build.sh eap225 archive >/dev/null 2>&1; then echo "FAIL: a missing secret did not fail the archive"; exit 1; fi
 # shellcheck disable=SC2016 # matches the literal $WIFI_KEY
 sed -i 's/\$WIFI_KEY/plain/' files/eap225/etc/config/wireless

@@ -1,0 +1,16 @@
+
+config adblock 'global'
+	option adb_enabled '1'
+	option adb_dns 'dnsmasq'
+	option adb_fetchcmd 'uclient-fetch'
+	list adb_trigger 'wan_bsnl'
+	list adb_trigger 'wan_railwire'
+	list adb_trigger 'wan_jio'
+	list adb_feed 'hagezi'
+	list adb_hag_feed 'wildcard/pro-onlydomains.txt'
+	option adb_nftbridge '1'
+	option adb_bridgednsv4 '1.1.1.1'
+	option adb_nftallow '1'
+	option adb_allowdnsv4 '1.1.1.1'
+	list adb_nftmacallow '20:51:f5:bc:73:88'
+
