@@ -3,6 +3,8 @@ config adblock 'global'
 	option adb_enabled '1'
 	option adb_dns 'dnsmasq'
 	option adb_fetchcmd 'uclient-fetch'
+	# Start a minute after a WAN comes up: https-dns-proxy (the only DNS) restarts on the same event (plan step 14).
+	option adb_triggerdelay '60'
 	list adb_trigger 'wan_bsnl'
 	list adb_trigger 'wan_railwire'
 	list adb_trigger 'wan_jio'
