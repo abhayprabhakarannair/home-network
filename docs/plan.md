@@ -172,6 +172,11 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
 11. [ ] *Parked 2026-12-13 (scope).* Go warden to [warden-spec.md](warden-spec.md), then the server; swap it into the er605 image.
 12. [ ] *Any time.* devil on Linux: BIOS, Wake-on-LAN, watchdog, UPS shutdown with NUT and a cut-power test; test waking after a normal shutdown, after pulling power and after an hour off.
 13. [ ] Archive homelab once question 7 is settled; delete it later.
+14. [ ] *Any time (added 2026-12-14).* adblock's first download after a boot on er605 can fail, leaving no blocklist until the next WAN `ifup` or the 04:30 reload.
+    - **Seen** in step 10b: after the 09:28 flash, uclient-fetch got rc 4 at 09:28:20, adblock loaded 0 domains and did not retry; a manual `adblock reload` loaded 233,903. Steps 9 and 10a's boots downloaded fine.
+    - **Read 2026-12-14** (`/etc/init.d/adblock`, adblock 4.5.11-r2): with `adb_trigger` set, `boot` does nothing; procd starts adblock from the WANs' interface triggers after `PROCD_RELOAD_DELAY` = `adb_triggerdelay` seconds (default 5), measured from the last trigger. https-dns-proxy restarts on the same WAN events (`Setting trigger for wan_bsnl`), and dnsmasq forwards only to it, so 5 s can land before DNS works. Reasoned, not proven: the failed run's log has no DNS error, only rc 4.
+    - **Change:** `option adb_triggerdelay '60'` in `files/er605/etc/config/adblock`, and the same with `uci` on the live router (so its file equals the repository's until the next flash). A boot then runs about a minute without blocking (today, after a failure, until the next trigger or 04:30).
+    - **Check:** three reboots of er605 (~1.5 min offline each). After each: adblock's log shows its start about 60 s after the last WAN came up and a download with more than 50,000 domains, with no failed download; `check.sh` passes (34 ok). One flash is not needed: the setting is live through `uci`, and the next image carries it.
 
 ## Evidence
 
