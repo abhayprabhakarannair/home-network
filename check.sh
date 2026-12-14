@@ -61,6 +61,8 @@ check no_odhcpd sh -c '! pgrep odhcpd'
 check tailscale_running sh -c 'tailscale status --json | jsonfilter -e @.BackendState | grep -qx Running'
 check tailscale_routes_lan sh -c 'tailscale status --json | jsonfilter -e "@.Self.PrimaryRoutes[*]" | grep -qx 192.168.0.0/24'
 check tailscale_after_mwan3 sh -c 'ip rule | grep -q "^1310:"'
+check tailscale_routes_peers sh -c 'ip route show table 52 | grep -q "^100.100.100.100 dev tailscale0"'  # emptied by mwan3 restart (risk 4)
+check tailscale_oom_first sh -c '[ "$(cat /proc/$(pidof tailscaled)/oom_score_adj)" = 1000 ]'
 check clock clock
 EOF
 a=$?
