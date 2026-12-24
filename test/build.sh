@@ -34,8 +34,9 @@ for host in er605 eap225; do
   case $args in *"$want") ;; *) echo "FAIL $host: wrong packages: $args"; exit 1 ;; esac
   case $args in *"#"*) echo "FAIL $host: a comment reached PACKAGES"; exit 1 ;; esac
 done
-# From another directory: the same packages.
-(cd / && "$tmp/build.sh" er605 manifest >/dev/null)
+# From another directory, through a link: the same packages.
+rm out/er605.manifest
+(cd "$tmp/bin" && ln -s ../build.sh link && ./link er605 manifest >/dev/null)
 case $(cat out/er605.manifest) in *"PACKAGES=$(grep -v '^#' packages/er605.txt | xargs)") ;; *) echo "FAIL: wrong packages when run from another directory"; exit 1 ;; esac
 if FAIL=1 ./build.sh er605 manifest >/dev/null 2>&1; then echo "FAIL: a failing container did not fail the build"; exit 1; fi
 if ./build.sh nosuchhost manifest >/dev/null 2>&1; then echo "FAIL: an unknown host was accepted"; exit 1; fi

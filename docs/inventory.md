@@ -312,6 +312,6 @@ Where it runs is open. Whatever runs it, agents and the console need:
 All in place here since step 2 (2026-12-13), except a `check` job, which arrives with the first code (step 3). This repository adds a `budget` job (over 150 lines outside `docs/` fails unless labelled `large`).
 
 - `.claude/settings.json` denying force pushes, pushes to `main`, `--no-verify`, changing `core.hooksPath`, merging PRs, `gh repo edit` and branch-protection API calls.
-- CI jobs `check` (lint and tests) and `secrets` (gitleaks over the branch's history); a Claude review on every PR (`code-review.yml`).
+- CI jobs `check` (lint and tests) and `secrets` (gitleaks over the branch's history); a Claude review on every PR (`code-review.yml`; removed here 2026-12-24, plan step 15).
 - A gitleaks pre-commit hook and a pre-push hook refusing `main`.
 - GitHub secret scanning and push protection; `main` protected (PR only, checks green, conversations resolved, squash merge).

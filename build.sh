@@ -9,7 +9,7 @@ set -eu
 usage="usage: ./build.sh <er605|eap225> <manifest|image|archive>"
 host=${1:?$usage}
 action=${2:?$usage}
-cd "$(dirname "$0")"
+cd "$(dirname "$(readlink -f "$0")")"
 
 case $host in
   er605)

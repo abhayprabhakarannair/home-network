@@ -13,7 +13,8 @@ failed=0
 check() { name=$1; shift
   if out=$("$@" 2>&1); then echo "ok $name"
   else why=$(printf '%s\n' "$out" | tail -n1); echo "FAIL $name: ${why:-$*}"; failed=$((failed + 1)); fi; }
-ssh_key_only() { [ "$(uci -q get dropbear.main.PasswordAuth) $(uci -q get dropbear.main.RootPasswordAuth)" = "off off" ]; }
+# Every running dropbear has -s (no password logins), whatever uci says.
+ssh_key_only() { d=$(pgrep -fa '^/usr/sbin/dropbear') && ! echo "$d" | grep -qvE ' -s( |$)'; }
 clock() { d=$(( $(date +%s) - NOW )); [ "${d#-}" -lt 60 ]; }
 LIB
     cat; echo "exit \$failed"; } |

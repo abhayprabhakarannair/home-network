@@ -58,4 +58,5 @@ restarts 0 "not a connected event" 40 disconnected NORULE=1
 restarts 1 "rule 1310 missing, soon after boot" 41 connected NORULE=1
 restarts 1 "again within a minute" 100 connected NORULE=1
 restarts 2 "table 52 empty, a minute later" 101 connected NOTABLE=1
+[ -f "$tmp/marker" ] || { echo "FAIL tailscale: the marker path is not stubbed"; exit 1; }
 echo "ok mwan3.user"
