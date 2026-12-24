@@ -245,7 +245,7 @@ Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5
 
 Needs the devices or a build:
 
-- [ ] The Go agent's RAM on the router, and tailscaled's (step 10.7 measures the reload again with both).
+- [ ] The Go agent's RAM on the router (tailscaled's was measured in step 10).
 - [ ] The OpenWrt wiki's Tailscale page reportedly gained an mwan3 section in November 2026 (second-hand: the page blocked automated reading). Step 10 was done without it; read it before changing `mwan3.user` or Tailscale again.
 - [ ] Failsafe with the reset button on both devices (question 6).
 - [ ] The offline age key (`age1zdek…`, `.sops.yaml`'s second recipient) opens `secrets.sops.yaml` and homelab's file. Only `~/.ssh/homelab` has been used. If that key is lost, the offline one is the only way in.
