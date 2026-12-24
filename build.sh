@@ -9,6 +9,7 @@ set -eu
 usage="usage: ./build.sh <er605|eap225> <manifest|image|archive>"
 host=${1:?$usage}
 action=${2:?$usage}
+cd "$(dirname "$0")"
 
 case $host in
   er605)
@@ -59,7 +60,7 @@ with tarfile.open(base) as src, tarfile.open(fileobj=os.fdopen(os.open(tmp, os.O
         if m.name.lstrip("./") in over: sys.exit(f"{m.name}: both rendered and taken from the device")
         dst.addfile(m, src.extractfile(m) if m.isfile() else None)
     for rel, data in over.items():
-        ti = tarfile.TarInfo(rel); ti.mode = 0o644
+        ti = tarfile.TarInfo(rel); ti.mode = 0o600
         add(dst, ti, data)
 os.replace(tmp, out)
 '
@@ -74,7 +75,7 @@ case $action in
   image)
     # git keeps no modes, and rendered files hold secrets: they go in the archive, never the image.
     rm -rf "out/files-$host" "out/$host-bin"
-    cp -r "files/$host" "out/files-$host"
+    cp -R "files/$host" "out/files-$host"
     for r in $render; do rm "out/files-$host/${r%%=*}"; done
     [ ! -d "out/files-$host/etc/dropbear" ] || chmod 700 "out/files-$host/etc/dropbear"
     [ ! -f "out/files-$host/etc/dropbear/authorized_keys" ] || chmod 600 "out/files-$host/etc/dropbear/authorized_keys"

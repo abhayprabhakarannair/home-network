@@ -1,6 +1,6 @@
 # Plan
 
-Direction agreed on 2026-12-12 for replacing homelab's Ansible on the router and access point, reviewed against homelab, warden, the console and Tailscale's source, then checked against OpenWrt's own source ([Evidence](#evidence)). Nothing here is built yet. What still needs the real devices is listed under [Still unverified](#still-unverified).
+Direction agreed on 2026-12-12 for replacing homelab's Ansible on the router and access point, reviewed against homelab, warden, the console and Tailscale's source, then checked against OpenWrt's own source ([Evidence](#evidence)). Both devices run images built here since 2026-12-14. What still needs the real devices is listed under [Still unverified](#still-unverified).
 
 ## Direction
 
@@ -201,15 +201,17 @@ From step 3 on, a step that touches er605 or eap225 ends with `check.sh` passing
     - **Change:** `option adb_triggerdelay '60'` in `files/er605/etc/config/adblock`, and the same with `uci` on the live router (so its file equals the repository's until the next flash). A boot then runs about a minute without blocking (today, after a failure, until the next trigger or 04:30).
     - **Check:** three reboots of er605 (~1.5 min offline each). After each: adblock's log shows its start about 60 s after the last WAN came up and a download with more than 50,000 domains, with no failed download; `check.sh` passes (34 ok). One flash is not needed: the setting is live through `uci`, and the next image carries it.
     - **Done 2026-12-14:** set at 18:35 IST (`uci`, and in `files/`). Three reboots (18:35, 18:41, 18:45), each back in ~65 s: adblock started 60–61 s after the last WAN event and loaded 237,142 domains every time, with no failed download; `check.sh` passed each time (32 ok on `main`'s checks). On the first reboot RailWire took a new lease eight times in four minutes (its link or DHCP, not this change; it is the flaky WAN of decision 26), and each one restarted adblock's 60 s wait, so blocking began ~4 min after boot: the debounce is from the last trigger, so a flapping WAN delays the list, but no longer loses it.
-15. [ ] *Any time (added 2026-12-24).* Close the gaps a review of the repository found in `build.sh`, `check.sh` and the tests. Nothing on er605 or eap225 changes and nothing is flashed, so step 10c's week of use is not disturbed.
+15. [x] *Any time (added 2026-12-24).* Close the gaps a review of the repository found in `build.sh`, `check.sh` and the tests. Nothing on er605 or eap225 changes and nothing is flashed, so step 10c's week of use is not disturbed.
     - **`build.sh` only works from the repository root, and `manifest` hides it.** Run from another directory on 2026-12-24 (stub `podman`), `build.sh er605 manifest` printed grep's "No such file", passed an empty `PACKAGES=` and exited 0: a manifest of the profile's defaults that looks real. Change: `cd "$(dirname "$0")"` at the top. `test/build.sh` runs it once from another directory and expects the same package list.
     - **The rendered `wireless` is archived 0644**, so on eap225 every process, not only root's, can read the Wi-Fi key. Change: 0600 for what `build.sh` adds to the archive (`wireless` and the stamp), as `shadow` already has. `test/build.sh` asserts it. It reaches eap225 with its next flash, where `two_radios_up` and `one_ssid` show that Wi-Fi still reads it.
     - **`check.sh` never checks that SSH is key-only**, which the Direction asks of both devices; steps 8 and 9 tried a password login by hand. Change: `ssh_key_only` on both, `PasswordAuth` and `RootPasswordAuth` both `off` in `uci`.
+    - **`tailscale_oom_first` fails falsely while a `tailscale` command runs** (seen on er605, 2026-12-24): `tailscale` is a link to `tailscaled`, so `pidof tailscaled` returns both. Change: find the daemon by its command line with `pgrep -f`.
     - **The Tailscale half of `mwan3.user` has no test**: `test/mwan3-user.sh` reports rule 1310 and table 52 as present, so that code never runs. Change: cases for rule 1310 missing and for table 52 empty (one restart each), both present, logged out, and a second event within a minute (no restart). `mwan3.user` itself is not changed.
     - **Stale docs:** `docs/check-baseline.txt` (2026-12-13) lacks step 10's five Tailscale checks, so runbook F's "must match" can't be judged against it: replace it with a new run's output. README's last line says images are not built yet, and this file's introduction says nothing is. "Still unverified" asks to read a wiki page before step 10.
     - **Files:** `build.sh`, `check.sh`, `test/build.sh`, `test/mwan3-user.sh`, `docs/check-baseline.txt`, `README.md`, `docs/plan.md`. No new file or dependency; under the 150-line budget.
     - **Check** (for the user to approve): CI passes; each new test fails with its change undone (for `mwan3.user`, with the once-a-minute guard or the login test removed from a copy); `./check.sh`, which only reads, passes on both devices with `ssh_key_only`, and that check fails when it expects `on`. Needs a machine with `~/.ssh/homelab`.
     - **Rollback:** revert the PR; no device state is involved.
+    - **Done 2026-12-24** (the user's go): `check.sh` 36 ok on both devices, now the baseline (RailWire down, noted); `ssh_key_only` failed on both when it expected `on`. With `tailscale netcheck` running on er605, `pidof` returned two processes and the new `pgrep` one. Each new test failed with its change undone: the `cd`, the 0600, and in a copy of `mwan3.user` the once-a-minute guard, the login test, the rule 1310 test and the table 52 test. `cp -r` became `cp -R` in `build.sh` and `test/build.sh`: shellcheck 0.12 warns about it.
 
 ## Evidence
 
@@ -242,7 +244,7 @@ Checked on 2026-12-12 against OpenWrt's `openwrt-25.12` branches (core at b8e9f5
 Needs the devices or a build:
 
 - [ ] The Go agent's RAM on the router, and tailscaled's (step 10.7 measures the reload again with both).
-- [ ] The OpenWrt wiki's Tailscale page reportedly gained an mwan3 section in November 2026 (second-hand: the page blocked automated reading). Read it before step 10.
+- [ ] The OpenWrt wiki's Tailscale page reportedly gained an mwan3 section in November 2026 (second-hand: the page blocked automated reading). Step 10 was done without it; read it before changing `mwan3.user` or Tailscale again.
 - [ ] Failsafe with the reset button on both devices (question 6).
 - [ ] The offline age key (`age1zdek…`, `.sops.yaml`'s second recipient) opens `secrets.sops.yaml` and homelab's file. Only `~/.ssh/homelab` has been used. If that key is lost, the offline one is the only way in.
 - [ ] CI's `secrets` job fails on a committed secret (homelab's job unchanged; the local hook was tested instead).

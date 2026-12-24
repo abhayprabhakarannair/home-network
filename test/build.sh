@@ -3,7 +3,7 @@
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-cp -r "$repo/build.sh" "$repo/packages" "$repo/files" "$tmp/"
+cp -R "$repo/build.sh" "$repo/packages" "$repo/files" "$tmp/"
 mkdir "$tmp/bin"
 cat > "$tmp/bin/podman" <<'STUB'
 #!/bin/sh
@@ -34,6 +34,9 @@ for host in er605 eap225; do
   case $args in *"$want") ;; *) echo "FAIL $host: wrong packages: $args"; exit 1 ;; esac
   case $args in *"#"*) echo "FAIL $host: a comment reached PACKAGES"; exit 1 ;; esac
 done
+# From another directory: the same packages.
+(cd / && "$tmp/build.sh" er605 manifest >/dev/null)
+case $(cat out/er605.manifest) in *"PACKAGES=$(grep -v '^#' packages/er605.txt | xargs)") ;; *) echo "FAIL: wrong packages when run from another directory"; exit 1 ;; esac
 if FAIL=1 ./build.sh er605 manifest >/dev/null 2>&1; then echo "FAIL: a failing container did not fail the build"; exit 1; fi
 if ./build.sh nosuchhost manifest >/dev/null 2>&1; then echo "FAIL: an unknown host was accepted"; exit 1; fi
 if ./build.sh er605 nosuchaction >/dev/null 2>&1; then echo "FAIL: an unknown action was accepted"; exit 1; fi
@@ -70,6 +73,7 @@ want = open("files/eap225/etc/config/wireless").read().replace("$WIFI_KEY", "dum
 assert w == want, "wireless is not the repository's file with WIFI_KEY substituted (UCI-escaped)"
 assert w.count("'dum'\\''my-key'") == 2 and "'$OTHER'" in w, "key not escaped, or an unlisted $name was touched"
 assert sorted(m) == ["etc/config/wireless", "etc/dropbear/dropbear_ed25519_host_key", "etc/home-network.stamp", "etc/shadow"], sorted(m)
+assert m["etc/config/wireless"].mode == 0o600, "wireless (the Wi-Fi key) is not 0600"
 assert m["etc/shadow"].mode == 0o600 and read("etc/shadow") == "root:x\n", "a device file changed"
 assert int(read("etc/home-network.stamp")) == m["etc/home-network.stamp"].mtime, "stamp wrong"
 PY
