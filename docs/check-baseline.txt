@@ -1,7 +1,7 @@
 # er605
 ok wan_online
 ok failover_uses_first_online
-note down: interface wan_railwire is disconnecting and tracking is active
+note down: interface wan_railwire is offline and tracking is active
 ok resolves
 ok pings
 ok dns_only_via_doh
@@ -21,6 +21,12 @@ ok reservation_satan
 ok jio_stb_rule
 ok prefer_jio_first
 ok no_odhcpd
+ok tailscale_running
+ok tailscale_routes_lan
+ok tailscale_after_mwan3
+ok tailscale_routes_peers
+ok tailscale_oom_first
+ok ssh_key_only
 ok clock
 # eap225
 ok two_radios_up
@@ -29,4 +35,5 @@ ok no_dnsmasq
 ok no_odhcpd
 ok lan_ads_blocked
 ok lan_resolves
+ok ssh_key_only
 ok clock

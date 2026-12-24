@@ -13,6 +13,8 @@ failed=0
 check() { name=$1; shift
   if out=$("$@" 2>&1); then echo "ok $name"
   else why=$(printf '%s\n' "$out" | tail -n1); echo "FAIL $name: ${why:-$*}"; failed=$((failed + 1)); fi; }
+# Every running dropbear has -s (no password logins), whatever uci says.
+ssh_key_only() { d=$(pgrep -fa '^/usr/sbin/dropbear') && ! echo "$d" | grep -qvE ' -s( |$)'; }
 clock() { d=$(( $(date +%s) - NOW )); [ "${d#-}" -lt 60 ]; }
 LIB
     cat; echo "exit \$failed"; } |
@@ -62,7 +64,9 @@ check tailscale_running sh -c 'tailscale status --json | jsonfilter -e @.Backend
 check tailscale_routes_lan sh -c 'tailscale status --json | jsonfilter -e "@.Self.PrimaryRoutes[*]" | grep -qx 192.168.0.0/24'
 check tailscale_after_mwan3 sh -c 'ip rule | grep -q "^1310:"'
 check tailscale_routes_peers sh -c 'ip route show table 52 | grep -q "^100.100.100.100 dev tailscale0"'  # emptied by mwan3 restart (risk 4)
-check tailscale_oom_first sh -c '[ "$(cat /proc/$(pidof tailscaled)/oom_score_adj)" = 1000 ]'
+# Not pidof: the tailscale command is the same binary, so it would match a running one too.
+check tailscale_oom_first sh -c '[ "$(cat /proc/$(pgrep -f "^/usr/sbin/tailscaled --port")/oom_score_adj)" = 1000 ]'
+check ssh_key_only ssh_key_only
 check clock clock
 EOF
 a=$?
@@ -76,6 +80,7 @@ check no_odhcpd sh -c '! pgrep odhcpd'
 # eap225 is a LAN client of er605: ads refused, other names answered.
 check lan_ads_blocked sh -c 'nslookup googlesyndication.com 192.168.0.1 | grep -q NXDOMAIN'
 check lan_resolves nslookup one.one.one.one 192.168.0.1
+check ssh_key_only ssh_key_only
 check clock clock
 EOF
 b=$?
